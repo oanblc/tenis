@@ -1,0 +1,20 @@
+{
+  "name": "federico-sports-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "start": "node sunucu.js",
+    "deneme": "node deneme.js",
+    "geri-yukle": "node geri-yukle.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "mongodb": "^7.10.1"
+  }
+}

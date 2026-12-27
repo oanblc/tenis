@@ -1,0 +1,44 @@
+import { MongoClient } from 'mongodb';
+
+import { ayarOku } from './ayar.js';
+import { depo } from './depo.js';
+import { medya } from './medya.js';
+import { uygulama } from './uygulama.js';
+import { gunlukYedek } from './yedek.js';
+
+const ayar = ayarOku();
+const istemci = new MongoClient(ayar.mongo, { serverSelectionTimeoutMS: 5000 });
+const db = istemci.db(ayar.veritabani);
+const medyaDepo = depo(ayar.medya);
+const yedekDepo = depo(ayar.yedek);
+const koleksiyon = db.collection('medya');
+const m = medya({ koleksiyon, depo: medyaDepo });
+await koleksiyon.createIndex({ macId: 1, zaman: 1 });
+
+const tamam = (is) => is.then(() => true, (e) => (console.error(`Denetim: ${e.message}`), false));
+const durum = async () => {
+  const [veritabani, medya, yedek] = await Promise.all([tamam(db.command({ ping: 1 })), tamam(medyaDepo.hazirMi()), tamam(yedekDepo.hazirMi())]);
+  return { veritabani, medya, yedek };
+};
+
+/** Saatte bir çalışır; sunucu yeniden başlasa da günde tek yedek alınır. */
+async function bakim() {
+  try {
+    const ad = await gunlukYedek(db, yedekDepo);
+    if (ad) console.log(`Yedek alındı: ${ad}`);
+  } catch (e) {
+    console.error(`Yedek alınamadı: ${e.message}`);
+  }
+  try {
+    const n = await m.yarimlariSil();
+    if (n) console.log(`Yarım kalan ${n} yükleme kaldırıldı`);
+  } catch (e) {
+    console.error(`Yarım yüklemeler kaldırılamadı: ${e.message}`);
+  }
+}
+await bakim();
+setInterval(bakim, 3_600_000);
+
+const sunucu = uygulama({ medya: m, durum, anahtar: ayar.anahtar });
+sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor`));
+process.on('SIGTERM', () => sunucu.close(() => istemci.close().then(() => process.exit(0))));
