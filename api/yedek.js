@@ -11,12 +11,14 @@ import { BSON } from 'mongodb';
 
 const { EJSON } = BSON;
 const ON = 'gunluk/';
+/** Geri yüklenince kapatılmış oturumlar yeniden açılmasın diye yedeğe girmez. */
+const HARIC = ['kod', 'oturum'];
 export const SAKLAMA_GUN = 30;
 const gun = (ms) => new Date(ms).toISOString().slice(0, 10);
 const anahtar = (g) => `${ON}${g}.jsonl.gz`;
 
 async function* satirlar(db) {
-  const adlar = (await db.listCollections({ type: 'collection' }, { nameOnly: true }).toArray()).map((k) => k.name).filter((ad) => !ad.startsWith('system.'));
+  const adlar = (await db.listCollections({ type: 'collection' }, { nameOnly: true }).toArray()).map((k) => k.name).filter((ad) => !ad.startsWith('system.') && !HARIC.includes(ad));
   for (const k of adlar) for await (const kayit of db.collection(k).find()) yield `${EJSON.stringify({ k, kayit }, { relaxed: false })}\n`;
 }
 

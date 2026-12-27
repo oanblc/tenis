@@ -2,7 +2,9 @@ import { MongoClient } from 'mongodb';
 
 import { ayarOku } from './ayar.js';
 import { depo } from './depo.js';
+import { kimlik, kimlikDizinleri } from './kimlik.js';
 import { medya } from './medya.js';
+import { netgsm } from './netgsm.js';
 import { uygulama } from './uygulama.js';
 import { gunlukYedek } from './yedek.js';
 
@@ -14,6 +16,9 @@ const yedekDepo = depo(ayar.yedek);
 const koleksiyon = db.collection('medya');
 const m = medya({ koleksiyon, depo: medyaDepo });
 await koleksiyon.createIndex({ macId: 1, zaman: 1 });
+const hesaplar = { kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kodlar: db.collection('kod') };
+await kimlikDizinleri(hesaplar);
+const k = kimlik({ ...hesaplar, gizli: ayar.anahtar, numaralar: ayar.numaralar, gonder: ayar.sms && netgsm(ayar.sms).gonder });
 
 const tamam = (is) => is.then(() => true, (e) => (console.error(`Denetim: ${e.message}`), false));
 const durum = async () => {
@@ -39,6 +44,6 @@ async function bakim() {
 await bakim();
 setInterval(bakim, 3_600_000);
 
-const sunucu = uygulama({ medya: m, durum, anahtar: ayar.anahtar });
-sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor`));
+const sunucu = uygulama({ kimlik: k, medya: m, durum, anahtar: ayar.anahtar });
+sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${ayar.numaralar.length} numara` : 'bilgiler tanımlı değil'}`));
 process.on('SIGTERM', () => sunucu.close(() => istemci.close().then(() => process.exit(0))));

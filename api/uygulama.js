@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 
-import { Hata } from './medya.js';
+import { Hata } from './hata.js';
 
 const EN_UZUN = 2000;
 const ozet = (m) => createHash('sha256').update(m).digest();
@@ -22,36 +22,59 @@ async function govde(istek) {
 }
 
 /**
- * Uygulamada gerçek oturum bulunmadığı için medya uçları şimdilik sunucu anahtarı ister.
- * Bu anahtar mobil uygulamaya konmaz; oturum eklenince yerini kullanıcı kimliği alır.
+ * Giriş ve hesap uçları kişinin oturumuyla çalışır.
+ * Maçlar henüz sunucuda bulunmadığı için bir çekimin kime ait olduğu denetlenemez; medya uçları bu yüzden
+ * şimdilik sunucu anahtarı ister. Bu anahtar mobil uygulamaya konmaz.
  */
-export function uygulama({ medya, durum, anahtar, yaz = console.error }) {
+export function uygulama({ kimlik, medya, durum, anahtar, yaz = console.error }) {
   const beklenen = ozet(`Bearer ${anahtar}`);
+
+  const hesap = {
+    'POST /kod/gonder': async (_, v) => kimlik.kodGonder(v.telefon),
+    'POST /kod/dogrula': async (_, v) => kimlik.kodDogrula(v.telefon, v.kod),
+    'POST /kayit': async (jeton, v) => kimlik.kaydol(jeton, v.ad),
+    'GET /ben': (jeton) => kimlik.ben(jeton),
+    'PATCH /ben': async (jeton, v) => kimlik.adDegistir(jeton, v.ad),
+    'DELETE /ben': (jeton) => kimlik.hesapSil(jeton).then(() => ({ tamam: true })),
+    'DELETE /oturum': (jeton) => kimlik.cik(jeton).then(() => ({ tamam: true })),
+  };
+
+  async function medyaUcu(istek, [id, ek, fazla], arama) {
+    if (fazla !== undefined) throw new Hata(404, 'yok');
+    if (!timingSafeEqual(ozet(istek.headers.authorization ?? ''), beklenen)) throw new Hata(401, 'yetkisiz');
+    switch (`${istek.method}${id ? ' id' : ''}${ek ? ` ${ek}` : ''}`) {
+      case 'POST': return [201, await medya.baslat(await govde(istek))];
+      case 'GET': return [200, await medya.liste(arama.get('macId') ?? '')];
+      case 'POST id tamam': return [200, await medya.tamamla(id)];
+      case 'GET id': return [200, await medya.oku(id)];
+      case 'DELETE id': return [200, await medya.sil(id).then(() => ({ tamam: true }))];
+      default: throw new Hata(404, 'yok');
+    }
+  }
+
+  async function yanitla(istek) {
+    const { pathname, searchParams } = new URL(istek.url, 'http://x');
+    if (istek.method === 'GET' && pathname === '/durum') {
+      const d = await durum();
+      return [Object.values(d).every(Boolean) ? 200 : 503, d];
+    }
+    const [kok, ...kalan] = pathname.slice(1).split('/');
+    if (kok === 'medya') return medyaUcu(istek, kalan, searchParams);
+    const uc = `${istek.method} ${pathname}`;
+    if (!Object.hasOwn(hesap, uc)) throw new Hata(404, 'yok');
+    const jeton = /^Bearer (\S+)$/.exec(istek.headers.authorization ?? '')?.[1];
+    if (!uc.startsWith('POST /kod/') && !jeton) throw new Hata(401, 'oturum');
+    return [200, await hesap[uc](jeton, ['POST', 'PATCH'].includes(istek.method) ? await govde(istek) : null)];
+  }
+
   return createServer(async (istek, yanit) => {
     const cevap = (kod, veri) => yanit.writeHead(kod, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(veri));
     try {
-      const { pathname, searchParams } = new URL(istek.url, 'http://x');
-      const [kok, id, ek, fazla] = pathname.slice(1).split('/');
-      if (istek.method === 'GET' && pathname === '/durum') {
-        const d = await durum();
-        return cevap(Object.values(d).every(Boolean) ? 200 : 503, d);
-      }
-      if (kok !== 'medya' || fazla !== undefined) throw new Hata(404, 'yok');
-      if (!timingSafeEqual(ozet(istek.headers.authorization ?? ''), beklenen)) throw new Hata(401, 'yetkisiz');
-      const yol = `${istek.method}${id ? ' id' : ''}${ek ? ` ${ek}` : ''}`;
-      if (yol === 'POST') return cevap(201, await medya.baslat(await govde(istek)));
-      if (yol === 'GET') return cevap(200, await medya.liste(searchParams.get('macId') ?? ''));
-      if (yol === 'POST id tamam') return cevap(200, await medya.tamamla(id));
-      if (yol === 'GET id') return cevap(200, await medya.oku(id));
-      if (yol === 'DELETE id') {
-        await medya.sil(id);
-        return cevap(200, { tamam: true });
-      }
-      throw new Hata(404, 'yok');
+      cevap(...(await yanitla(istek)));
     } catch (e) {
       if (e instanceof Hata) return cevap(e.durum, { hata: e.message });
       yaz(`İstek tamamlanamadı: ${e.message}`);
-      return cevap(500, { hata: 'sunucu' });
+      cevap(500, { hata: 'sunucu' });
     }
   });
 }

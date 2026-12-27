@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { Hata } from './hata.js';
+
 const MB = 1024 * 1024;
 export const EN_COK = 20;
 const TURLER = {
@@ -10,13 +12,6 @@ const TURLER = {
   'video/quicktime': { tur: 'video', uzanti: 'mov', sinir: 150 * MB },
 };
 const YARIM_MS = 24 * 3_600_000;
-
-export class Hata extends Error {
-  constructor(durum, kod) {
-    super(kod);
-    this.durum = durum;
-  }
-}
 
 /** Dosyanın kendisi depoda, kaydı veritabanında durur. */
 export function medya({ koleksiyon, depo, simdi = Date.now }) {

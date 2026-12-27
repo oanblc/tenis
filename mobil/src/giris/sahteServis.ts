@@ -13,7 +13,9 @@ const KOD_HATASI = {
   'cok-deneme': 'Hatalı deneme sınırına ulaşılmıştır. Lütfen yeni kod talep ediniz.',
   yanlis: 'Girdiğiniz kod hatalıdır. Lütfen mesajdaki kodu kontrol ediniz.',
 } satisfies Partial<Record<HataTuru, string>>;
-const kodHatasi = (tur: keyof typeof KOD_HATASI) => new GirisHatasi(tur, KOD_HATASI[tur]);
+export const kodHatasi = (tur: keyof typeof KOD_HATASI) => new GirisHatasi(tur, KOD_HATASI[tur]);
+
+export const birlestir = ({ telefon, ad }: Kullanici, { tesisId, antrenor, yonetici }: Roller): Kullanici => ({ telefon, ad, ...(tesisId ? { tesisId } : {}), ...(antrenor ? { antrenor } : {}), ...(yonetici ? { yonetici } : {}) });
 
 /** Geliştirme içindir: üyelikler cihazda tutulur. SMS gitmeyen numaralarda kod hep 123456'dır. */
 export function sahteServis(depo: Depo, simdi: () => number = Date.now, gecikmeMs = 500, roller: (telefon: string) => Promise<Roller> = async () => ({}), sms?: SmsHizmeti | null): GirisServisi {
@@ -22,7 +24,6 @@ export function sahteServis(depo: Depo, simdi: () => number = Date.now, gecikmeM
   /** Son kodu SMS ile gönderilen numaralar; bunlarda deneme kodu geçmez. */
   const smsGiden = new Set<string>();
   const bekle = () => new Promise<void>((bitti) => setTimeout(bitti, gecikmeMs));
-  const birlestir = ({ telefon, ad }: Kullanici, { tesisId, antrenor, yonetici }: Roller): Kullanici => ({ telefon, ad, ...(tesisId ? { tesisId } : {}), ...(antrenor ? { antrenor } : {}), ...(yonetici ? { yonetici } : {}) });
   const anahtar = (telefon: string) => `sahte_uye_${telefon}`;
 
   return {
@@ -72,5 +73,6 @@ export function sahteServis(depo: Depo, simdi: () => number = Date.now, gecikmeM
     yetkileriYenile: async (k) => birlestir(k, await roller(k.telefon)),
     adDegistir: (telefon, ad) => depo.yaz(anahtar(telefon), JSON.stringify({ telefon, ad })),
     hesapSil: (telefon) => depo.yaz(anahtar(telefon), ''),
+    cik: async () => {},
   };
 }

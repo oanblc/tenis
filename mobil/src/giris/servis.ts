@@ -6,7 +6,7 @@ export type Gorunum = 'oyuncu' | 'antrenor' | 'tesis' | 'yonetim';
 
 export const gorunumler = (k: Kullanici): Gorunum[] => ['oyuncu', ...(k.antrenor ? (['antrenor'] as const) : []), ...(k.tesisId ? (['tesis'] as const) : []), ...(k.yonetici ? (['yonetim'] as const) : [])];
 
-export type HataTuru = 'yanlis' | 'suresi-doldu' | 'cok-deneme' | 'bekle' | 'baglanti';
+export type HataTuru = 'yanlis' | 'suresi-doldu' | 'cok-deneme' | 'bekle' | 'baglanti' | 'oturum';
 
 export class GirisHatasi extends Error {
   constructor(readonly tur: HataTuru, mesaj: string) {
@@ -14,15 +14,16 @@ export class GirisHatasi extends Error {
   }
 }
 
-/** Ekranlar yalnızca bunu tanır. Sunucu hazır olunca aynı arayüzle yazılıp sahtesinin yerine geçecek. */
+/** Ekranlar yalnızca bunu tanır; gerçek üyelik sunucuda (apiServisi), örnek üyelik cihazda (sahteServis) tutulur. */
 export interface GirisServisi {
   kodGonder(telefon: string): Promise<{ tekrarSaniye: number; /** Numaraya gerçekten SMS gönderildi. */ sms?: boolean }>;
   /** Kayıtlı kişide kullanıcıyı, yeni kişide null döndürür. */
   kodDogrula(telefon: string, kod: string): Promise<Kullanici | null>;
   kaydol(telefon: string, ad: string): Promise<Kullanici>;
-  /** Sonradan verilen ya da kaldırılan yetkileri işler. */
+  /** Sonradan verilen ya da kaldırılan yetkileri işler. Oturum sunucuda kapatılmışsa 'oturum' hatası verir. */
   yetkileriYenile(k: Kullanici): Promise<Kullanici>;
   adDegistir(telefon: string, ad: string): Promise<void>;
   /** Üyelik kaydını siler; kişi aynı numarayla yeniden kaydolabilir. */
   hesapSil(telefon: string): Promise<void>;
+  cik(): Promise<void>;
 }

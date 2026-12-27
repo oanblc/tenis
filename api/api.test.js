@@ -5,20 +5,45 @@ import { Readable } from 'node:stream';
 
 import { ayarOku } from './ayar.js';
 import { depo as s3Depo } from './depo.js';
+import { GUNLUK_SINIR, kimlik } from './kimlik.js';
 import { EN_COK, medya } from './medya.js';
 import { uygulama } from './uygulama.js';
 import { geriYukle, gunlukYedek } from './yedek.js';
 
-const uyar = (k, f) => Object.entries(f).every(([a, v]) => (v && typeof v === 'object' ? k[a] < v.$lt : k[a] === v));
-function sahteKoleksiyon(kayitlar = []) {
+const say = (x) => (x instanceof Date ? x.getTime() : x);
+const uyar = (k, f) => Object.entries(f).every(([a, v]) => (v && v.$lt !== undefined ? say(k[a]) < say(v.$lt) : v && v.$gt !== undefined ? say(k[a]) > say(v.$gt) : k[a] === v));
+/** tekil: aynı değerin ikinci kez yazılamayacağı alanlar. */
+function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
   const bul = (f = {}) => kayitlar.filter((k) => uyar(k, f));
+  const ekle = (k) => {
+    if (tekil.some((a) => k[a] !== undefined && kayitlar.some((x) => x[a] === k[a]))) throw Object.assign(new Error('çakışma'), { code: 11000 });
+    kayitlar.push(k);
+  };
+  const isle = (k, { $set = {}, $inc = {} }) => {
+    Object.assign(k, $set);
+    for (const [a, n] of Object.entries($inc)) k[a] = (k[a] ?? 0) + n;
+  };
+  const sil = (k) => k && kayitlar.splice(kayitlar.indexOf(k), 1);
   return {
     kayitlar,
-    findOne: async (f) => bul(f)[0] ?? null,
+    findOne: async (f) => (bul(f)[0] ? { ...bul(f)[0] } : null),
     countDocuments: async (f) => bul(f).length,
-    insertOne: async (k) => void kayitlar.push(k),
-    updateOne: async (f, { $set }) => void Object.assign(bul(f)[0], $set),
-    deleteOne: async (f) => void kayitlar.splice(kayitlar.indexOf(bul(f)[0]), 1),
+    insertOne: async (k) => ekle(k),
+    updateOne: async (f, islem, { upsert } = {}) => {
+      const k = bul(f)[0];
+      if (k) isle(k, islem);
+      else if (upsert) ekle({ ...f, ...islem.$set });
+      return { modifiedCount: k ? 1 : 0 };
+    },
+    findOneAndUpdate: async (f, islem) => {
+      const k = bul(f)[0];
+      const once = k ? { ...k } : null;
+      if (k) isle(k, islem);
+      return once;
+    },
+    findOneAndDelete: async (f) => { const k = bul(f)[0]; sil(k); return k ?? null; },
+    deleteOne: async (f) => void sil(bul(f)[0]),
+    deleteMany: async (f) => bul(f).forEach(sil),
     find: (f) => { const d = bul(f); return { sort: () => ({ toArray: async () => d }), toArray: async () => d, [Symbol.asyncIterator]: () => d.values() }; },
   };
 }
@@ -32,12 +57,20 @@ function sahteDepo() {
 }
 const sahteDb = (k = {}) => ({ listCollections: () => ({ toArray: async () => Object.keys(k).map((name) => ({ name })) }), collection: (ad) => (k[ad] ??= sahteKoleksiyon()), k });
 
+const NO = '5000000001';
+function kimlikKur({ gonder } = {}) {
+  const saat = { an: Date.parse('2026-12-28T10:00:00Z') };
+  const giden = [];
+  const kisiler = sahteKoleksiyon([], ['_id', 'telefon']), oturumlar = sahteKoleksiyon(), kodlar = sahteKoleksiyon();
+  const k = kimlik({ kisiler, oturumlar, kodlar, gizli: 'g', numaralar: [NO], simdi: () => saat.an, uret: () => '482913', gonder: gonder === undefined ? async (t, m) => void giden.push([t, m]) : gonder });
+  return { k, saat, giden, kisiler, oturumlar, kodlar };
+}
 const anahtar = 'a'.repeat(40);
 let kok, sunucu, depo, kol, an = 1000;
 before(async () => {
   depo = sahteDepo();
   kol = sahteKoleksiyon();
-  sunucu = uygulama({ medya: medya({ koleksiyon: kol, depo, simdi: () => an }), durum: async () => ({ veritabani: true, medya: false }), anahtar });
+  sunucu = uygulama({ kimlik: kimlikKur().k, medya: medya({ koleksiyon: kol, depo, simdi: () => an }), durum: async () => ({ veritabani: true, medya: false }), anahtar });
   await new Promise((r) => sunucu.listen(0, '127.0.0.1', r));
   kok = `http://127.0.0.1:${sunucu.address().port}`;
 });
@@ -86,7 +119,7 @@ test('yedek günde bir kez alınır, eskisi kaldırılır, geri yüklenir', asyn
   const y = sahteDepo();
   y.d.set('gunluk/2026-11-01.jsonl.gz', Buffer.from('x'));
   y.d.set('gunluk/2026-12-01.jsonl.gz', Buffer.from('x'));
-  const db = sahteDb({ a: sahteKoleksiyon([{ _id: '1', t: new Date(5), n: 1.5 }]), b: sahteKoleksiyon([{ _id: '2', m: 'ğüş\n' }]) });
+  const db = sahteDb({ a: sahteKoleksiyon([{ _id: '1', t: new Date(5), n: 1.5 }]), b: sahteKoleksiyon([{ _id: '2', m: 'ğüş\n' }]), oturum: sahteKoleksiyon([{ _id: '3' }]), kod: sahteKoleksiyon([{ _id: '4' }]) });
   const an = Date.parse('2026-12-28T10:00:00Z');
   assert.equal(await gunlukYedek(db, y, an), 'gunluk/2026-12-28.jsonl.gz');
   assert.equal(await gunlukYedek(db, y, an), null);
@@ -104,3 +137,85 @@ test('yükleme bağlantısı tür ve boyutu imzalar', async () => {
   assert.match(imzali, /content-type/);
 });
 test('eksik değişkenle açılmaz', () => assert.throws(() => ayarOku({}), /API_ANAHTARI/));
+
+test('kod yalnızca listedeki numaraya gider, kod ve oturum açık yazılmaz', async () => {
+  const { k, giden, kodlar, oturumlar } = kimlikKur();
+  assert.deepEqual(await k.kodGonder('5000000002'), { gercek: false });
+  assert.deepEqual(await kimlikKur({ gonder: null }).k.kodGonder(NO), { gercek: false });
+  assert.deepEqual(await k.kodGonder(NO), { gercek: true, tekrarSaniye: 60 });
+  assert.equal(giden.length, 1);
+  assert.match(giden[0][1], /482913/);
+  const { kayitJetonu } = await k.kodDogrula(NO, '482913');
+  assert.ok(!JSON.stringify([kodlar.kayitlar, oturumlar.kayitlar]).includes('482913'));
+  assert.ok(!JSON.stringify(oturumlar.kayitlar).includes(kayitJetonu));
+});
+test('art arda ve aynı anda istenen kodda tek SMS çıkar, günlük sınır korunur', async () => {
+  const { k, giden, saat } = kimlikKur();
+  await Promise.all([k.kodGonder(NO), k.kodGonder(NO), k.kodGonder(NO)]);
+  assert.equal(giden.length, 1);
+  saat.an += 20_000;
+  assert.equal((await k.kodGonder(NO)).tekrarSaniye, 40);
+  for (let i = 1; i < GUNLUK_SINIR; i++) { saat.an += 61_000; await k.kodGonder(NO); }
+  saat.an += 61_000;
+  await assert.rejects(k.kodGonder(NO), { durum: 429 });
+  assert.equal(giden.length, GUNLUK_SINIR);
+  saat.an += 25 * 3_600_000;
+  assert.equal((await k.kodGonder(NO)).tekrarSaniye, 60);
+});
+test('SMS gönderilemezse yeni kod hemen istenebilir', async () => {
+  let bozuk = true;
+  const { k } = kimlikKur({ gonder: async () => { if (bozuk) throw new Error('x'); } });
+  await assert.rejects(k.kodGonder(NO), { durum: 502 });
+  assert.equal((await k.kodDogrula(NO, '482913')).sonuc, 'suresi-doldu');
+  bozuk = false;
+  assert.equal((await k.kodGonder(NO)).tekrarSaniye, 60);
+});
+test('kod beş yanlışta kapanır, üç dakikada geçersiz olur, bir kez kullanılır', async () => {
+  const { k, saat } = kimlikKur();
+  await k.kodGonder(NO);
+  const s = await Promise.all(Array.from({ length: 5 }, () => k.kodDogrula(NO, '000000')));
+  assert.deepEqual(s.map((x) => x.sonuc), ['yanlis', 'yanlis', 'yanlis', 'yanlis', 'cok-deneme']);
+  assert.equal((await k.kodDogrula(NO, '482913')).sonuc, 'cok-deneme');
+  saat.an += 61_000;
+  await k.kodGonder(NO);
+  assert.equal((await k.kodDogrula(NO, '482913')).sonuc, 'tamam');
+  assert.equal((await k.kodDogrula(NO, '482913')).sonuc, 'suresi-doldu');
+  saat.an += 61_000;
+  await k.kodGonder(NO);
+  saat.an += 180_001;
+  assert.equal((await k.kodDogrula(NO, '482913')).sonuc, 'suresi-doldu');
+});
+test('kayıt, ikinci giriş, ad değişikliği, çıkış ve hesap silme', async () => {
+  const { k, saat, kisiler, oturumlar } = kimlikKur();
+  const gir = async () => { saat.an += 61_000; await k.kodGonder(NO); return k.kodDogrula(NO, '482913'); };
+  const [a, b] = [await gir(), await gir()];
+  await assert.rejects(k.ben(a.kayitJetonu), { durum: 401 });
+  await assert.rejects(k.kaydol(a.kayitJetonu, 'Ada'), { durum: 400 });
+  const bir = await k.kaydol(a.kayitJetonu, '  Ada   Ak ');
+  assert.deepEqual(bir.kullanici, { telefon: NO, ad: 'Ada Ak' });
+  await assert.rejects(k.kaydol(a.kayitJetonu, 'Ada Ak'), { durum: 401 });
+  assert.equal((await k.kaydol(b.kayitJetonu, 'Başka Ad')).kullanici.ad, 'Ada Ak');
+  const iki = await gir();
+  assert.equal(iki.kullanici.ad, 'Ada Ak');
+  await k.adDegistir(iki.jeton, 'Ada Er');
+  assert.equal((await k.ben(bir.jeton)).ad, 'Ada Er');
+  await k.cik(bir.jeton);
+  await assert.rejects(k.ben(bir.jeton), { durum: 401 });
+  await k.hesapSil(iki.jeton);
+  assert.equal(kisiler.kayitlar.length + oturumlar.kayitlar.length, 0);
+});
+test('kullanılan oturum uzar, kullanılmayan 90 günde kapanır', async () => {
+  const { k, saat } = kimlikKur();
+  await k.kodGonder(NO);
+  const { jeton } = await k.kaydol((await k.kodDogrula(NO, '482913')).kayitJetonu, 'Ada Ak');
+  for (let i = 0; i < 3; i++) { saat.an += 80 * 86_400_000; await k.ben(jeton); }
+  saat.an += 91 * 86_400_000;
+  await assert.rejects(k.ben(jeton), { durum: 401 });
+});
+test('giriş uçları bozuk istekleri reddeder', async () => {
+  assert.equal((await iste('POST', '/kod/gonder', { telefon: { $ne: 1 } }))[0], 400);
+  assert.equal((await iste('POST', '/kod/dogrula', { telefon: NO, kod: { $ne: 1 } }))[0], 400);
+  assert.equal((await iste('GET', '/ben', undefined, ''))[0], 401);
+  assert.equal((await iste('GET', '/ben'))[0], 401);
+  assert.equal((await iste('POST', '/kayit', { ad: 'Ada Ak' }))[0], 401);
+});

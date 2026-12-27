@@ -1,8 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { sor } from '@/tasarim/Popup';
 import { hesapServisi, roller } from '@/tesis/veri';
 
+import { apiServisi } from './apiServisi';
 import { sahteServis } from './sahteServis';
 import { GirisHatasi, gorunumler, type GirisServisi, type Gorunum, type Kullanici } from './servis';
 import { smsHizmeti } from './smsBaglantisi';
@@ -18,14 +20,12 @@ export const ORNEK_HESAPLAR = [
   { telefon: '5550000099', ad: 'Ece Duman, platform yöneticisi' },
 ];
 
-const hazirDegil = async (): Promise<never> => {
-  throw new GirisHatasi('baglanti', 'Giriş hizmeti şu anda kullanılamamaktadır.');
-};
-
-// Sahte servis yayın sürümüne sızarsa herkes 123456 ile girerdi; orada bilerek kapalı.
-const servis: GirisServisi = __DEV__
-  ? sahteServis({ oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync }, Date.now, 500, roller, smsHizmeti)
-  : { kodGonder: hazirDegil, kodDogrula: hazirDegil, kaydol: hazirDegil, yetkileriYenile: hazirDegil, adDegistir: hazirDegil, hesapSil: hazirDegil };
+const depo = { oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync };
+// Sahte servis yayın sürümüne sızarsa herkes 123456 ile girerdi; orada yalnızca sunucu kullanılır.
+const servis: GirisServisi = apiServisi({
+  kasa: { ...depo, sil: SecureStore.deleteItemAsync },
+  ...(__DEV__ ? { roller, yedek: sahteServis(depo, Date.now, 500, roller, smsHizmeti) } : {}),
+});
 
 type Oturum = {
   yukleniyor: boolean;
@@ -97,6 +97,7 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
     };
     const cik = async () => {
       acikTelefon.current = '';
+      void servis.cik().catch(() => {});
       await SecureStore.deleteItemAsync(OTURUM);
       setTesisNiyeti(false);
       setTelefon('');
@@ -112,7 +113,16 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
       },
       async yetkileriYenile(gecis) {
         if (!kullanici) return;
-        const yeni = await servis.yetkileriYenile(kullanici);
+        const yeni = await servis.yetkileriYenile(kullanici).catch(async (e) => {
+          if (!(e instanceof GirisHatasi && e.tur === 'oturum')) throw e;
+          // Hesap başka bir cihazdan silinmiş veya oturumun süresi dolmuş olabilir.
+          if (acikTelefon.current === kullanici.telefon) {
+            await cik();
+            sor('Oturumunuz sona erdi', e.message);
+          }
+          return null;
+        });
+        if (!yeni) return;
         // Yanıt beklenirken oturum kapanmış ya da değişmiş olabilir.
         if (acikTelefon.current !== yeni.telefon) return;
         if (gecis || JSON.stringify(yeni) !== JSON.stringify(kullanici)) await ac(yeni, gecis ?? (gorunumler(yeni).includes(gorunum) ? gorunum : 'oyuncu'));
@@ -143,8 +153,9 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
       cik,
       async adDegistir(ad) {
         if (!kullanici) return;
-        await hesapServisi.adDegistir(kullanici.telefon, ad);
+        // Sunucu kabul etmezse cihazdaki kayıtlar eski adla kalır.
         await servis.adDegistir(kullanici.telefon, ad);
+        await hesapServisi.adDegistir(kullanici.telefon, ad);
         await ac({ ...kullanici, ad }, gorunum);
       },
       async hesapSil() {
@@ -155,10 +166,17 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
       },
       async ornekHesabaGec(no) {
         const hesap = ORNEK_HESAPLAR.find((h) => h.telefon === no);
-        if (__DEV__ && hesap) await ac(await servis.yetkileriYenile({ telefon: no, ad: hesap.ad.split(',')[0] }));
+        if (!__DEV__ || !hesap) return;
+        await servis.cik();
+        await ac(await servis.yetkileriYenile({ telefon: no, ad: hesap.ad.split(',')[0] }));
       },
     };
   }, [yukleniyor, kayit, tesisNiyeti, telefon, tekrarZamani, smsGitti, dogrulandi]);
+
+  // Açılışta oturumun sunucuda sürdüğü denetlenir.
+  useEffect(() => {
+    if (kayit) deger.yetkileriYenile().catch(() => {});
+  }, [kayit?.kullanici.telefon]);
 
   return <Baglam value={deger}>{children}</Baglam>;
 }

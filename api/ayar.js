@@ -10,5 +10,10 @@ export function ayarOku(env = process.env) {
   });
   const anahtar = al('API_ANAHTARI');
   if (anahtar.length < 32) throw new Error('API_ANAHTARI en az 32 karakter olmalıdır');
-  return { mongo: al('MONGO_URL'), veritabani: env.VERITABANI || 'federico', medya: depo('MEDYA'), yedek: depo('YEDEK'), anahtar, port: Number(env.PORT ?? 8080) };
+  // SMS bilgileri tanımlı değilse API açılır, ancak hiçbir numarayla giriş yapılamaz.
+  const { NETGSM_USERNAME: kullanici, NETGSM_PASSWORD: sifre, NETGSM_HEADER: baslik } = env;
+  const sms = kullanici && sifre && baslik ? { kullanici, sifre, baslik } : null;
+  // 05xxxxxxxxx -> 5xxxxxxxxx
+  const numaralar = (env.SMS_TEST_NUMBERS ?? '').split(',').map((n) => n.replace(/\D/g, '').slice(-10)).filter((n) => /^5\d{9}$/.test(n));
+  return { sms, numaralar, mongo: al('MONGO_URL'), veritabani: env.VERITABANI || 'federico', medya: depo('MEDYA'), yedek: depo('YEDEK'), anahtar, port: Number(env.PORT ?? 8080) };
 }
