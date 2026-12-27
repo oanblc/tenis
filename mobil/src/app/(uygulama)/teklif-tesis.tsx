@@ -43,7 +43,7 @@ export default function TeklifTesis() {
         <Durum baslik="Bu oyuncuya teklif gönderilemiyor" metin="Oyuncunun profili kapalı olabilir veya sizin oyuncu profiliniz bulunmayabilir." dugme="Oyuncuları görüntüle" bas={() => router.dismissTo('/rakip-bul')} />
       ) : (
         <View>
-          {uygun.length > 0 && <Bolum ad="Rakibinizin tercih ettiği semtler">{uygun.map(satir)}</Bolum>}
+          {uygun.length > 0 && <Bolum ad="Rakibinizin tercih ettiği ilçeler">{uygun.map(satir)}</Bolum>}
           {diger.length > 0 && <Bolum ad="Diğer tesisler">{diger.map(satir)}</Bolum>}
         </View>
       )}

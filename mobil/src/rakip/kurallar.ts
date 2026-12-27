@@ -59,7 +59,7 @@ export const profilIli = (p: { sehir?: string }) => p.sehir ?? 'İstanbul';
 export function profilHatasi(p: ProfilBilgisi): string | null {
   if (!SEVIYELER.some((s) => s.deger === p.seviye)) return 'Oyun seviyenizi seçiniz.';
   if (!ilBul(profilIli(p))) return 'Lütfen geçerli bir il adı giriniz.';
-  if (p.semtler.length === 0) return 'Oynayabileceğiniz en az bir semt seçiniz.';
+  if (p.semtler.length === 0) return 'Oynayabileceğiniz en az bir ilçe seçiniz.';
   if (p.vakitler.length === 0) return 'Uygun olduğunuz en az bir zaman seçiniz.';
   if (p.tanitim.trim().length > EN_UZUN_TANITIM) return `Tanıtım yazısı en fazla ${EN_UZUN_TANITIM} karakter olabilir.`;
   return null;

@@ -48,7 +48,7 @@ export default function Profilim() {
       {!profilAcik(p) && <Vurgu simge="kapali" zemin={renk.bekleme} bosluk={12} baslik="Profiliniz diğer oyunculara kapalı" metin="Paylaştığınız maçları yalnızca siz görürsünüz." />}
       <View style={{ marginBottom: 24, gap: 12 }}>
         {veri.dereceler.length > 0 && <Dereceler liste={veri.dereceler} />}
-        <BilgiKutusu metin={p.tanitim || undefined} satirlar={[['Semtler', `${p.semtler.join(', ')} (${profilIli(p)})`], ['Zamanlar', vakitYaz(p.vakitler)], ['Onaylanmış maç', String(veri.onaylanan)]]} />
+        <BilgiKutusu metin={p.tanitim || undefined} satirlar={[['İlçeler', `${p.semtler.join(', ')} (${profilIli(p)})`], ['Zamanlar', vakitYaz(p.vakitler)], ['Onaylanmış maç', String(veri.onaylanan)]]} />
       </View>
       {veri.maclar.length === 0 ? <Durum simge="kupa" baslik="Paylaşılan maç bulunmuyor" metin="Seçtiğiniz maçlar burada ve diğer oyuncuların gördüğü profilinizde yer alır." /> : <PaylasilanMaclar liste={veri.maclar} gorsel />}
     </Adim>

@@ -63,7 +63,7 @@ export default function OyuncuEkrani() {
       <View style={{ gap: 12 }}>
         {veri.dereceler.length > 0 && <Dereceler liste={veri.dereceler} />}
         {bekleyen.map((t) => <TeklifSatiri key={t.id} t={t} simdi={simdi} />)}
-        <BilgiKutusu metin={o.tanitim || undefined} satirlar={[['Semtler', `${o.semtler.join(', ')} (${profilIli(o)})`], ['Zamanlar', vakitYaz(o.vakitler)], ['Onaylanmış maç', String(o.mac)]]} />
+        <BilgiKutusu metin={o.tanitim || undefined} satirlar={[['İlçeler', `${o.semtler.join(', ')} (${profilIli(o)})`], ['Zamanlar', vakitYaz(o.vakitler)], ['Onaylanmış maç', String(o.mac)]]} />
       </View>
       {sonMac && (
         <View style={{ marginTop: 24, marginBottom: -48 }}>

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useOturum } from '@/giris/oturum';
 import { EN_UZUN_TANITIM, SEVIYELER, UYARI_GUN, VAKITLER, kisaAd, profilHatasi, profilIli, type OyuncuProfili, type ProfilBilgisi } from '@/rakip/kurallar';
 import { IlSecAlani } from '@/konum/YerSecimi';
-import { ayniIl, ilBul } from '@/konum/iller';
+import { ilceleri } from '@/konum/ilceler';
+import { ayniIl } from '@/konum/iller';
 import { useKonum } from '@/konum/Konum';
 import { useIslem } from '@/rezervasyon/islem';
 import { sormadanCik, useDegisti } from '@/tasarim/ayrilma';
@@ -30,6 +31,9 @@ export default function OyuncuProfiliEkrani() {
   );
 }
 
+/** İlçesi bundan çok olan illerde önce tesis bulunan ve seçili ilçeler gösterilir. */
+const EN_COK_ILCE = 20;
+
 const degistir = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
 function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehir: string; semt: string }[] }) {
@@ -46,7 +50,12 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
   const sehir = p.sehir ?? '';
   const ilDegis = (yeni: string) => degis({ sehir: yeni, ...(ayniIl(yeni, sehir) ? {} : { semtler: [] }) });
   const kayitliSemtler = profil && ayniIl(profilIli(profil), sehir) ? profil.semtler : [];
-  const semtler = [...new Set([...yerler.filter((x) => ayniIl(x.sehir, sehir)).map((x) => x.semt), ...kayitliSemtler])].sort((a, b) => a.localeCompare(b, 'tr'));
+  const sirali = (l: string[]) => [...new Set(l)].sort((a, b) => a.localeCompare(b, 'tr'));
+  const tesisli = yerler.filter((x) => ayniIl(x.sehir, sehir)).map((x) => x.semt);
+  const hepsi = sirali([...ilceleri(sehir), ...tesisli, ...kayitliSemtler]);
+  const [tumu, setTumu] = useState(false);
+  const kisa = !tumu && hepsi.length > EN_COK_ILCE;
+  const ilceler = kisa ? sirali([...tesisli, ...p.semtler]) : hepsi;
   const { bekliyor, hata, calistir } = useIslem();
   const simdi = useSimdi();
   const kapali = profil?.yonetim?.tur === 'kapali';
@@ -84,8 +93,11 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
       </Bolum>
       <Bolum ad="Oynayabileceğiniz yerler">
         <IlSecAlani il={sehir} degis={ilDegis} />
-        {ilBul(sehir) && semtler.length === 0 && <Durum simge="bina" baslik="Bu ilde henüz tesis bulunmuyor" metin="Oyuncu profili, tesis bulunan iller için oluşturulabilir." />}
-        <Cipler secenekler={semtler.map((x) => ({ deger: x, ad: x }))} secili={p.semtler} sec={(x) => degis({ semtler: degistir(p.semtler, x) })} />
+        <Cipler
+          secenekler={[...ilceler.map((x) => ({ deger: x, ad: x })), ...(kisa ? [{ deger: '', ad: `Tüm ilçeler (${hepsi.length})` }] : [])]}
+          secili={p.semtler}
+          sec={(x) => (x ? degis({ semtler: degistir(p.semtler, x) }) : setTumu(true))}
+        />
       </Bolum>
       <Bolum ad="Uygun olduğunuz zamanlar">
         <Cipler ikili secenekler={VAKITLER} secili={p.vakitler} sec={(x) => degis({ vakitler: degistir(p.vakitler, x) })} />

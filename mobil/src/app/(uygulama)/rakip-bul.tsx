@@ -38,7 +38,7 @@ export default function RakipBul() {
     return (
       <Adim baslik="Rakip bul" aciklama="" geri={geriGit} alt={<AnaDugme ad="Oyuncu profili oluştur" bas={profile} />}>
         <Bolum ad="Nasıl işler?">
-          <KayitSatiri simge="hesap" ad="Oyuncu profilinizi oluşturunuz" not="Seviye, semt ve uygun zamanlar" />
+          <KayitSatiri simge="hesap" ad="Oyuncu profilinizi oluşturunuz" not="Seviye, ilçe ve uygun zamanlar" />
           <KayitSatiri simge="kisiler" ad="Rakibinizi seçiniz" not="Size uygun oyuncular başta listelenir." />
           <KayitSatiri simge="bina" ad="Tesisi ve saati belirleyiniz" not="Teklif, seçtiğiniz kort için gönderilir." />
           <KayitSatiri simge="top" ad="Maçınızı oynayınız" not="Teklif kabul edildiğinde kort adınıza ayrılır." />
@@ -85,7 +85,7 @@ function Oyuncular({ profil, liste, profile }: { profil: OyuncuProfili; liste: O
         />
       </ScrollView>
       {sonuc.length === 0 ? (
-        <Durum simge="arama" baslik="Uygun oyuncu bulunamadı" metin="Seçtiğiniz seviye ve semt ölçütlerini kaldırarak yeniden deneyebilirsiniz." dugme="Tüm oyuncuları görüntüle" bas={() => { setYakin(false); setSemt(null); }} />
+        <Durum simge="arama" baslik="Uygun oyuncu bulunamadı" metin="Seçtiğiniz seviye ve ilçe ölçütlerini kaldırarak yeniden deneyebilirsiniz." dugme="Tüm oyuncuları görüntüle" bas={() => { setYakin(false); setSemt(null); }} />
       ) : (
         <Bolum ad={`${sonuc.length} oyuncu`}>
           {sonuc.map((o) => (
