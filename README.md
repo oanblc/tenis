@@ -23,4 +23,4 @@ python3 -m http.server 8120 --directory site
 
 `main` dalına gönderilen site değişiklikleri Railway tarafından yayınlanır.
 
-`api/` değişiklikleri de aynı şekilde yayınlanır. Yayındaki servisi denemek için Railway'deki Console sekmesinde `node deneme.js`, yedeği ayrı bir veritabanına yüklemek için `node geri-yukle.js YYYY-AA-GG hedef` çalıştırılır.
+`api/` değişiklikleri de aynı şekilde yayınlanır. İzlenen klasör, sağlık denetimi ve bölge ayarları Railway'deki servis ayarlarında durur. Yayındaki servisi denemek için Railway'deki Console sekmesinde `node deneme.js`, yedeği ayrı bir veritabanına yüklemek için `node geri-yukle.js YYYY-AA-GG hedef` çalıştırılır.
