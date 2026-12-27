@@ -118,7 +118,7 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
           // Hesap başka bir cihazdan silinmiş veya oturumun süresi dolmuş olabilir.
           if (acikTelefon.current === kullanici.telefon) {
             await cik();
-            sor('Oturumunuz sona erdi', e.message);
+            sor('Oturumunuz sona erdi', 'Devam edebilmek için lütfen yeniden giriş yapınız.');
           }
           return null;
         });
