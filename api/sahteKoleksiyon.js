@@ -1,7 +1,7 @@
 /** Yalnızca denemelerde: MongoDB koleksiyonunun kullanılan bölümünü bellekte taklit eder. */
 const say = (x) => (x instanceof Date ? x.getTime() : x);
 const al = (k, yol) => yol.split('.').reduce((x, a) => x?.[a], k);
-const KOSUL = { $lt: (x, y) => x < y, $gt: (x, y) => x > y, $gte: (x, y) => x >= y, $in: (x, y) => y.includes(x) };
+const KOSUL = { $lt: (x, y) => x < y, $gt: (x, y) => x > y, $gte: (x, y) => x >= y, $lte: (x, y) => x <= y, $in: (x, y) => y.includes(x), $regex: (x, y) => y.test(x) };
 const uyar = (k, f) => Object.entries(f).every(([a, v]) => {
   const x = say(al(k, a));
   return v && Object.getPrototypeOf(v) === Object.prototype ? Object.entries(v).every(([o, y]) => KOSUL[o](x, say(y))) : x === v;
@@ -44,6 +44,6 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
     findOneAndDelete: async (f) => { const k = bul(f)[0]; sil(k); return k ?? null; },
     deleteOne: async (f) => void sil(bul(f)[0]),
     deleteMany: async (f) => bul(f).forEach(sil),
-    find: (f) => { const d = bul(f).map(kopya); return { sort: () => ({ toArray: async () => d }), toArray: async () => d, [Symbol.asyncIterator]: () => d.values() }; },
+    find: (f) => { const d = bul(f).map(kopya); const imlec = { sort: (s) => { const [[a, yon]] = Object.entries(s); d.sort((x, y) => (say(al(x, a)) < say(al(y, a)) ? -yon : yon)); return imlec; }, skip: (n) => { d.splice(0, n); return imlec; }, limit: (n) => { d.splice(n); return imlec; }, toArray: async () => d, [Symbol.asyncIterator]: () => d.values() }; return imlec; },
   };
 }

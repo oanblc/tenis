@@ -221,7 +221,7 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
     },
     async roller(telefon) {
       const d = await tesisler.findOne({ 'yetkili.telefon': telefon });
-      return { ...(d ? { tesisId: d._id } : {}), ...(yonetici(telefon) ? { yonetici: true } : {}) };
+      return d ? { tesisId: d._id } : {};
     },
     /** Süren rezervasyonlarda ve tesis kaydında adı günceller. */
     async adDegisti(telefon, ad) {

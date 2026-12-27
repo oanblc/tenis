@@ -8,7 +8,9 @@ const EN_COK_DENEME = 5;
 /** Bir numaraya 24 saatte gönderilebilecek kod. */
 export const GUNLUK_SINIR = 10;
 const GUN_MS = 24 * 3_600_000;
-const OTURUM_MS = 90 * GUN_MS;
+export const OTURUM_MS = 90 * GUN_MS;
+/** Yönetim paneli oturumu uzatılmaz; süre dolunca yeniden kod istenir. */
+export const YONETIM_MS = 12 * 3_600_000;
 /** Numarası doğrulanan yeni kişinin adını girmesi için tanınan süre. */
 const KAYIT_MS = 15 * 60_000;
 
@@ -32,7 +34,7 @@ export async function kimlikDizinleri({ kisiler, oturumlar, kodlar }) {
 }
 
 /** tesisler: kişinin tesis ve rezervasyon kayıtları. gonder null ise SMS bilgileri tanımlı değildir. Kodlar ve oturum anahtarları veritabanında yalnızca özet olarak durur. */
-export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, tesisler, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
+export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, yoneticiler = [], gonder, tesisler, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
   const gorunum = async ({ telefon, ad }) => ({ telefon, ad, ...(await tesisler?.roller(telefon)) });
   const jetonAc = async (tur, telefon, sure) => {
     const jeton = randomBytes(32).toString('base64url');
@@ -46,7 +48,19 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, t
     return { o, kisi };
   };
 
-  return {
+  const yoneticiKisi = async (telefon) => ({ telefon, ad: (await kisiler.findOne({ telefon }))?.ad ?? 'Yönetici' });
+  /** Kod doğruysa 'tamam' döner ve kodu kullanılmış sayar. */
+  async function kodDenetle(telefon, kod) {
+    if (!telefonGecerli(telefon) || typeof kod !== 'string' || !/^\d{6}$/.test(kod)) throw new Hata(400, 'gecersiz');
+    // Deneme önce sayılır; aynı anda gönderilen istekler sınırı aşamaz.
+    const k = await kodlar.findOneAndUpdate({ _id: telefon }, { $inc: { deneme: 1 } }, { returnDocument: 'before' });
+    if (!k?.ozet || simdi() - k.zaman > GECERLI_MS) return 'suresi-doldu';
+    if (k.deneme >= EN_COK_DENEME) return 'cok-deneme';
+    if (!esit(k.ozet, kodOzeti(gizli, telefon, kod))) return k.deneme + 1 >= EN_COK_DENEME ? 'cok-deneme' : 'yanlis';
+    const kullanilan = await kodlar.updateOne({ _id: telefon, ozet: k.ozet }, { $set: { ozet: '' } });
+    return kullanilan.modifiedCount ? 'tamam' : 'suresi-doldu';
+  }
+  const servis = {
     async kodGonder(telefon) {
       if (!telefonGecerli(telefon)) throw new Hata(400, 'gecersiz');
       // Listede olmayan numaraya SMS gitmez ve bu numarayla sunucuda oturum açılamaz.
@@ -75,14 +89,8 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, t
     },
 
     async kodDogrula(telefon, kod) {
-      if (!telefonGecerli(telefon) || typeof kod !== 'string' || !/^\d{6}$/.test(kod)) throw new Hata(400, 'gecersiz');
-      // Deneme önce sayılır; aynı anda gönderilen istekler sınırı aşamaz.
-      const k = await kodlar.findOneAndUpdate({ _id: telefon }, { $inc: { deneme: 1 } }, { returnDocument: 'before' });
-      if (!k?.ozet || simdi() - k.zaman > GECERLI_MS) return { sonuc: 'suresi-doldu' };
-      if (k.deneme >= EN_COK_DENEME) return { sonuc: 'cok-deneme' };
-      if (!esit(k.ozet, kodOzeti(gizli, telefon, kod))) return { sonuc: k.deneme + 1 >= EN_COK_DENEME ? 'cok-deneme' : 'yanlis' };
-      const kullanilan = await kodlar.updateOne({ _id: telefon, ozet: k.ozet }, { $set: { ozet: '' } });
-      if (!kullanilan.modifiedCount) return { sonuc: 'suresi-doldu' };
+      const sonuc = await kodDenetle(telefon, kod);
+      if (sonuc !== 'tamam') return { sonuc };
       const kisi = await kisiler.findOne({ telefon });
       return kisi
         ? { sonuc: 'tamam', jeton: await jetonAc('oturum', telefon, OTURUM_MS), kullanici: await gorunum(kisi) }
@@ -131,5 +139,27 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, t
       await oturumlar.deleteMany({ telefon: kisi.telefon });
       await kisiler.deleteOne({ _id: kisi._id });
     },
+
+    /** Yönetici olmayan numaraya kod gitmez; yanıt aynı olduğu için kimin yönetici olduğu anlaşılmaz. */
+    async yonetimKodu(telefon) {
+      if (!telefonGecerli(telefon)) throw new Hata(400, 'gecersiz');
+      if (!yoneticiler.includes(telefon)) return { tekrarSaniye: TEKRAR_SANIYE };
+      const { gercek, tekrarSaniye } = await servis.kodGonder(telefon);
+      if (!gercek) throw new Hata(502, 'gonderilemedi');
+      return { tekrarSaniye };
+    },
+    async yonetimGirisi(telefon, kod) {
+      if (!yoneticiler.includes(telefon)) return { sonuc: 'yanlis' };
+      const sonuc = await kodDenetle(telefon, kod);
+      if (sonuc !== 'tamam') return { sonuc };
+      return { sonuc, jeton: await jetonAc('yonetim', telefon, YONETIM_MS), kisi: await yoneticiKisi(telefon) };
+    },
+    /** Panel oturumunun sahibi. Yöneticilikten çıkarılan kişinin açık oturumu da geçersizdir. */
+    async yonetici(jeton) {
+      const o = jeton && (await oturumlar.findOne({ _id: jetonOzeti(jeton), tur: 'yonetim', bitis: { $gt: new Date(simdi()) } }));
+      if (!o || !yoneticiler.includes(o.telefon)) throw new Hata(401, 'oturum');
+      return yoneticiKisi(o.telefon);
+    },
   };
+  return servis;
 }

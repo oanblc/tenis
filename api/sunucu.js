@@ -2,12 +2,14 @@ import { MongoClient } from 'mongodb';
 
 import { ayarOku } from './ayar.js';
 import { depo } from './depo.js';
-import { kimlik, kimlikDizinleri } from './kimlik.js';
+import { OTURUM_MS, YONETIM_MS, kimlik, kimlikDizinleri } from './kimlik.js';
 import { medya } from './medya.js';
 import { netgsm } from './netgsm.js';
 import { tesisDizinleri, tesisIslemleri } from './tesis.js';
 import { uygulama } from './uygulama.js';
 import { gunlukYedek } from './yedek.js';
+import { yonetim, yonetimDizinleri } from './yonetim.js';
+import { panelDosyalari, yonetimSunucusu } from './yonetimSunucu.js';
 
 const ayar = ayarOku();
 const istemci = new MongoClient(ayar.mongo, { serverSelectionTimeoutMS: 5000 });
@@ -22,8 +24,14 @@ await kimlikDizinleri(hesaplar);
 const gonder = ayar.sms && netgsm(ayar.sms).gonder;
 const kayitlar = { tesisler: db.collection('tesis'), rezervasyonlar: db.collection('rezervasyon'), kapatmalar: db.collection('kapatma'), kilitler: db.collection('kilit') };
 await tesisDizinleri(kayitlar);
-const t = tesisIslemleri({ ...kayitlar, yoneticiler: ayar.yoneticiler, numaralar: ayar.numaralar, gonder });
-const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar: ayar.numaralar, gonder });
+// Yöneticinin panele girebilmesi için numarasına kod gönderilebilmelidir.
+const numaralar = [...new Set([...ayar.numaralar, ...ayar.yoneticiler])];
+const t = tesisIslemleri({ ...kayitlar, yoneticiler: ayar.yoneticiler, numaralar, gonder });
+const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar, yoneticiler: ayar.yoneticiler, gonder });
+const islemKayitlari = db.collection('islemkaydi');
+await yonetimDizinleri({ kayitlar: islemKayitlari });
+const y = yonetim({ ...hesaplar, ...kayitlar, kayitlar: islemKayitlari, tesisIslem: t.islem, oturumMs: OTURUM_MS });
+const panel = yonetimSunucusu({ kimlik: k, yonetim: y, dosyalar: await panelDosyalari(), oturumSn: YONETIM_MS / 1000 });
 
 const tamam = (is) => is.then(() => true, (e) => (console.error(`Denetim: ${e.message}`), false));
 const durum = async () => {
@@ -49,6 +57,6 @@ async function bakim() {
 await bakim();
 setInterval(bakim, 3_600_000);
 
-const sunucu = uygulama({ kimlik: k, tesisler: t, medya: m, durum, anahtar: ayar.anahtar });
-sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${ayar.numaralar.length} numara` : 'bilgiler tanımlı değil'}`));
+const sunucu = uygulama({ kimlik: k, tesisler: t, yonetim: panel, medya: m, durum, anahtar: ayar.anahtar });
+sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${numaralar.length} numara, ${ayar.yoneticiler.length} yönetici` : 'bilgiler tanımlı değil'}`));
 process.on('SIGTERM', () => sunucu.close(() => istemci.close().then(() => process.exit(0))));

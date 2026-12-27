@@ -706,13 +706,16 @@ export {
   ayarHatasi,
   ayniIl,
   bilgiHatasi,
+  bitisi,
   degisiklikMetni,
   doluluk,
+  durumu,
   enYakinBos,
   gunListesi,
   ilBul,
   musteriIptali,
   rezervasyonCekirdegi,
+  suresi,
   telefonGecerli,
   trSimdi
 };

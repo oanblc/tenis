@@ -8,6 +8,7 @@ import { ayarOku } from './ayar.js';
 import { depo } from './depo.js';
 import { jetonOzeti, kodOzeti } from './kimlik.js';
 import { tesisIslemleri } from './tesis.js';
+import { yonetim } from './yonetim.js';
 import { geriYukle, gunlukYedek } from './yedek.js';
 
 const ayar = ayarOku();
@@ -92,8 +93,22 @@ adim('durum ve yetki');
     assert.equal((await iste('GET', '/ben', undefined, `Bearer ${sahip.jeton}`)).veri.tesisId, id);
     assert.equal((await islem(oyuncu, 'tesis.tesis', id)).sonuc, null, 'onaysız tesis görünmemeli');
     assert.equal((await islem(sahip, 'yonetim.onayla', id)).kod, 403);
-    // Yayımlama, canlıdaki yönetici ayarına dokunmadan aynı işlem koduyla yapılır.
-    await tesisIslemleri({ ...c, yoneticiler: [sahip.telefon] }).islem(sahip, 'yonetim.onayla', [id]);
+    // Yayımlama, canlıdaki yönetici ayarına ve işlem kayıtlarına dokunmadan panelin koduyla yapılır.
+    const kayitlar = db.collection('deneme_islemkaydi');
+    const panel = yonetim({ ...c, kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kayitlar, tesisIslem: tesisIslemleri({ ...c, yoneticiler: [sahip.telefon] }).islem, oturumMs: 0 });
+    const yonet = (ad, ...args) => panel.islem(sahip, ad, args);
+    try {
+      assert.ok((await yonet('ozet')).bekleyenler.some((t) => t.id === id));
+      await yonet('tesisOnayla', id);
+      assert.equal((await yonet('tesis', id)).dogrulama.durum, 'onayli');
+      assert.ok((await yonet('kullanicilar', 'DENEME oyun', 1)).satirlar.some((k) => k.ad === oyuncu.ad));
+      assert.equal((await yonet('kullanici', `deneme-${oyuncu.telefon}`)).oturum, 1);
+      assert.ok((await yonet('rapor', gun, gun)).tesisler.some((t) => t.id === id));
+      assert.equal((await yonet('rezervasyonlar', { tesisId: id }, 1)).toplam, 0);
+      assert.equal((await yonet('kayitlar', 1)).toplam, 2);
+    } finally { await kayitlar.drop(); }
+    assert.equal((await iste('POST', '/yonetim/api/islem', { ad: 'ozet', args: [] })).kod, 401);
+    adim('yönetim paneli');
     assert.equal((await islem(oyuncu, 'tesis.tesisler', 0, 'Bayburt')).sonuc.length, 1);
     adim('tesis kaydı, onay ve listeleme');
     const secim = { tesisId: id, kortId: 'k1', gun, saat: 10, sure: 1 };

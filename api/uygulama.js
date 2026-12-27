@@ -35,7 +35,7 @@ function tasiyici(istek) {
  * Maçlar henüz sunucuda bulunmadığı için bir çekimin kime ait olduğu denetlenemez; medya uçları bu yüzden
  * şimdilik sunucu anahtarı ister. Bu anahtar mobil uygulamaya konmaz.
  */
-export function uygulama({ kimlik, tesisler, medya, durum, anahtar, yaz = console.error }) {
+export function uygulama({ kimlik, tesisler, yonetim, medya, durum, anahtar, yaz = console.error }) {
   const beklenen = ozet(`Bearer ${anahtar}`);
 
   const hesap = {
@@ -68,12 +68,15 @@ export function uygulama({ kimlik, tesisler, medya, durum, anahtar, yaz = consol
       return [Object.values(d).every(Boolean) ? 200 : 503, d];
     }
     const [kok, ...kalan] = pathname.slice(1).split('/');
+    if (kok === 'yonetim' && yonetim) return yonetim(istek, kalan, govde);
     if (kok === 'medya') return medyaUcu(istek, kalan, searchParams);
     const uc = `${istek.method} ${pathname}`;
     if (uc === 'POST /islem') {
       const jeton = tasiyici(istek);
       const kisi = await kimlik.kisi(jeton);
       const { ad, args } = await govde(istek, EN_UZUN_ISLEM);
+      // Onay ve düzeltme yalnızca yönetim panelinden verilir; orada her işlem kaydedilir.
+      if (String(ad).startsWith('yonetim.')) throw new Hata(403, 'yetkisiz');
       return [200, { sonuc: await tesisler.islem(kisi, ad, args) }];
     }
     if (!Object.hasOwn(hesap, uc)) throw new Hata(404, 'yok');
@@ -82,7 +85,7 @@ export function uygulama({ kimlik, tesisler, medya, durum, anahtar, yaz = consol
   }
 
   return createServer(async (istek, yanit) => {
-    const cevap = (kod, veri) => yanit.writeHead(kod, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(veri));
+    const cevap = (kod, veri, basliklar) => yanit.writeHead(kod, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...basliklar }).end(Buffer.isBuffer(veri) ? veri : JSON.stringify(veri));
     try {
       cevap(...(await yanitla(istek)));
     } catch (e) {
