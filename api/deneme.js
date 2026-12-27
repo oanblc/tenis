@@ -84,7 +84,7 @@ adim('durum ve yetki');
     }
     const gun = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
     const ekle = await islem(sahip, 'panel.tesisEkle', {
-      ad: 'Deneme Tesisi', semt: 'Deneme', sehir: 'Bayburt', adres: 'Deneme Sokak No: 1', nokta: { enlem: 40.25, boylam: 40.22 }, acilis: 8, kapanis: 22, aksam: 18, onay: 'onayli',
+      ad: 'Deneme Tesisi', semt: 'Aydıntepe', sehir: 'Bayburt', adres: 'Deneme Sokak No: 1', nokta: { enlem: 40.25, boylam: 40.22 }, acilis: 8, kapanis: 22, aksam: 18, onay: 'onayli',
       kortlar: [{ id: 'k1', ad: 'Kort 1', zemin: 'toprak', kapali: false, gunduzFiyat: 500, aksamFiyat: 700 }],
     });
     assert.equal(ekle.kod, 200, JSON.stringify(ekle));
