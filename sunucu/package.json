@@ -1,0 +1,11 @@
+{
+  "name": "spor-randevu-sunucu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node sunucu.js",
+    "kontrol": "node kontrol.js",
+    "test": "node --test"
+  }
+}

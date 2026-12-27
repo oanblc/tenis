@@ -1,0 +1,94 @@
+import { Geist_300Light, Geist_400Regular, Geist_500Medium, useFonts } from '@expo-google-fonts/geist';
+import { Stack } from 'expo-router';
+import * as Linking from 'expo-linking';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+
+import { OturumSaglayici, useOturum } from '@/giris/oturum';
+import { izinleriAktar } from '@/izin/cihaz';
+import { KonumSaglayici } from '@/konum/Konum';
+import { bekleyenKod, qrdakiKod } from '@/mac/kodBaglantisi';
+import { vurusSesiniHazirla } from '@/ses/vurus';
+import { anaSayfaBelirle } from '@/tasarim/geri';
+import { PopupYuvasi } from '@/tasarim/Popup';
+import { renk } from '@/tasarim/tema';
+
+SplashScreen.preventAutoHideAsync();
+// Tanıtımın ilk geçişinde ses hazır olsun diye açılışta indirilir.
+const sesHazirlaniyor = vurusSesiniHazirla();
+
+export default function Kok() {
+  return (
+    <OturumSaglayici>
+      <StatusBar style="dark" />
+      <KonumSaglayici>
+        <Yollar />
+      </KonumSaglayici>
+      <PopupYuvasi />
+    </OturumSaglayici>
+  );
+}
+
+function Yollar() {
+  const { yukleniyor, kullanici, gorunum, gorunumSec } = useOturum();
+  const [yaziHazir, yaziHatasi] = useFonts({ Geist_300Light, Geist_400Regular, Geist_500Medium });
+  const [sesHazir, setSesHazir] = useState(false);
+  useEffect(() => void sesHazirlaniyor.then(() => setSesHazir(true)), []);
+  const hazir = !yukleniyor && sesHazir && (yaziHazir || yaziHatasi !== null);
+
+  useEffect(() => {
+    if (hazir) SplashScreen.hideAsync();
+  }, [hazir]);
+
+  useEffect(() => anaSayfaBelirle(kullanici ? gorunum : 'giris'), [kullanici, gorunum]);
+
+  // Aktarılamazsa bir sonraki açılışta yeniden denenir.
+  useEffect(() => {
+    if (kullanici) izinleriAktar(kullanici.telefon).catch(() => {});
+  }, [kullanici?.telefon]);
+
+  // Maç bağlantısı giriş yapılmadan veya başka bir görünümdeyken de açılabilir.
+  const [baglanti, setBaglanti] = useState(() => ({ url: Linking.getLinkingURL() }));
+  const islenen = useRef<object | null>(null);
+  useEffect(() => {
+    const abonelik = Linking.addEventListener('url', ({ url }) => setBaglanti({ url }));
+    return () => abonelik.remove();
+  }, []);
+  useEffect(() => {
+    if (!hazir) return;
+    if (islenen.current !== baglanti) {
+      islenen.current = baglanti;
+      const kod = qrdakiKod(baglanti.url ?? '');
+      if (kod && !(kullanici && gorunum === 'oyuncu')) bekleyenKod.yaz(kod);
+    }
+    if (kullanici && gorunum !== 'oyuncu' && bekleyenKod.var()) void gorunumSec('oyuncu');
+  }, [hazir, baglanti, kullanici, gorunum]);
+
+  if (!hazir) return null;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: renk.zemin } }}>
+      <Stack.Protected guard={kullanici !== null && gorunum === 'oyuncu'}>
+        <Stack.Screen name="(uygulama)" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={kullanici !== null && gorunum === 'antrenor'}>
+        <Stack.Screen name="antrenor" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={kullanici !== null && gorunum === 'tesis'}>
+        <Stack.Screen name="panel" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={kullanici !== null && gorunum === 'yonetim'}>
+        <Stack.Screen name="yonetim" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={kullanici !== null}>
+        <Stack.Screen name="hesap-bilgileri" />
+        <Stack.Screen name="bildirimler" />
+        <Stack.Screen name="bildirim-ayarlari" />
+        <Stack.Screen name="bildirim-izni" options={{ animation: 'slide_from_bottom' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={kullanici === null}>
+        <Stack.Screen name="(giris)" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}

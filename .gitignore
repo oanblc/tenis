@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+.env*
+*.pem
+*.key
+.DS_Store
+# Yalnızca bu bilgisayarda kullanılan geçici dosyalar
+/paylasim/
+/.claude/
+/android-qr.html
+/arkadas-qr.*
+/*.wav

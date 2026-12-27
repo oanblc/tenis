@@ -1,0 +1,19 @@
+{
+	admin off
+	auto_https off
+}
+:{$PORT:8080} {
+	root * /srv
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+	@kalici path /yazi/* /video/* /gorsel/*
+	header @kalici Cache-Control "public, max-age=86400"
+	@sayfa not path /yazi/* /video/* /gorsel/*
+	header @sayfa Cache-Control "no-cache"
+	file_server
+}

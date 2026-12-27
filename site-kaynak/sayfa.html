@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Federico Sports</title>
+  <meta name="description" content="Tenis kortu rezervasyonu, rakip bulma, canlı skor, ders ve turnuva takibi için mobil uygulama.">
+  <meta name="theme-color" content="#F1F1F3">
+  <link rel="icon" href="gorsel/simge-lime.svg" type="image/svg+xml">
+  <link rel="preload" href="yazi/Geist_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header class="ust">
+    <a class="logo" href="#icerik"><img src="gorsel/federico-sports-yatay.svg" width="183" height="32" alt="Federico Sports"></a>
+    <nav aria-label="Sayfa bölümleri">
+      <a href="#oyuncular">Oyuncular</a>
+      <a href="#dersler">Ders ve turnuva</a>
+      <a href="#tesisler">Tesisler</a>
+      <a href="#sorular">Sorular</a>
+    </nav>
+    <a class="dugme" href="#indir">Uygulamayı indirin</a>
+  </header>
+
+  <main id="icerik">
+    <section class="giris" data-zemin="cim">
+      {{KORT_TOPLU}}
+      <div class="giris-kart">
+        <h1>Kortunuzu telefonunuzdan ayırın</h1>
+        <p>Tesislerin boş saatlerini görüntüleyebilir, art arda üç saate kadar rezervasyon oluşturabilirsiniz.</p>
+        <a class="dugme buyuk" href="#indir">Uygulamayı indirin</a>
+        <fieldset class="zeminler">
+          <legend>Kort zemini</legend>
+          <label><input type="radio" name="zemin" value="toprak"><span>Toprak</span></label>
+          <label><input type="radio" name="zemin" value="sert"><span>Sert zemin</span></label>
+          <label><input type="radio" name="zemin" value="cim" checked><span>Çim</span></label>
+        </fieldset>
+      </div>
+      {{telefon rezervasyon|Uygulamada saat seçilir, rezervasyon oluşturulur ve giriş kodu görüntülenir.}}
+    </section>
+
+    <section class="adimlar" aria-labelledby="b-adim">
+      <h2 id="b-adim">Rezervasyon üç adımda tamamlanır</h2>
+      <ol>
+        <li>{{simge konum|lime|dus}}<h3>Tesisi seçin</h3><p>Konumunuza yakın tesisleri mesafe, kort sayısı ve ilk uygun saat bilgisiyle görüntüleyebilirsiniz.</p></li>
+        <li>{{simge takvim|ders|ciz}}<h3>Saati belirleyin</h3><p>Kortun zeminini ve saatlik ücretini inceleyerek size uygun saatleri seçebilirsiniz.</p></li>
+        <li>{{simge bilet|turnuva|salla}}<h3>Giriş kodunuzu gösterin</h3><p>Rezervasyonunuz onaylandığında oluşturulan kodu tesise girişte görevliye göstermeniz yeterlidir.</p></li>
+      </ol>
+    </section>
+
+    <section class="iki" id="oyuncular" aria-labelledby="b-rakip">
+      {{telefon rakip|Uygulamada bir oyuncunun profili incelenir, tesis ve saat seçilerek maç teklifi gönderilir.}}
+      <div>
+        <h2 id="b-rakip">Seviyenize uygun rakip bulun</h2>
+        <p class="ozet">Diğer oyuncuların seviyesini, semtini ve uygun zamanlarını inceleyerek maç teklif edebilirsiniz.</p>
+        <ul class="satirlar">
+          {{satir arama|Oyuncu arama|Oyuncuları seviyenize yakınlığa ve semte göre listeleyebilirsiniz.|lime|gez}}
+          {{satir takvim|Tesis ve saat|Teklifinize tesisi, kortu ve saati ekleyebilirsiniz. Rakibiniz kabul ettiğinde kort adınıza ayrılır.}}
+          {{satir degistir|Ücret paylaşımı|Kort ücretini yarı yarıya paylaşabilir veya tamamını üstlenebilirsiniz.||kay}}
+          {{satir qr|Arkadaş daveti|Birlikte oynayacağınız kişileri kod veya karekod ile maça ekleyebilirsiniz.}}
+        </ul>
+      </div>
+    </section>
+
+    <section class="skor" aria-labelledby="b-skor">
+      <div class="skor-yazi">
+        <h2 id="b-skor">Skoru maç sırasında telefonunuzdan girin</h2>
+        <p class="ozet">Sayıyı kazanan oyuncunun alanına dokunmanız yeterlidir. Dilerseniz skor yetkisini başka birine verebilirsiniz.</p>
+        <div class="tabela" aria-hidden="true">
+          <div><span>Ayşe Yılmaz</span><b id="sa">0</b></div>
+          <div><span>Mert Çelik</span><b id="sb">0</b></div>
+        </div>
+        <ul class="etiketler" aria-label="Maç biçimleri"><li>9'luk set</li><li>Kısa set</li><li>Tek set</li><li>2 set</li><li>Serbest</li></ul>
+      </div>
+      {{telefon skor|Uygulamada oyuncu alanlarına dokunularak skor girilir.}}
+    </section>
+
+    <section class="ani" aria-labelledby="b-ani">
+      <div>
+        {{simge kamera|lime|cek}}
+        <h2 id="b-ani">Maç skorunuzu ve anılarınızı saklayın</h2>
+        <p class="ozet">Rezervasyonunuz olmasa da maç başlatabilir, maç sırasında çekilen fotoğraf ve videoları maçın anılarında görebilirsiniz. Seçtiğiniz maçları oyuncu profilinizde paylaşabilirsiniz.</p>
+      </div>
+      <div class="fotolar">
+        <img src="gorsel/toprak.jpg" width="352" height="424" loading="lazy" alt="Toprak kortta raket ve tenis topu">
+        <img src="gorsel/sert.jpg" width="352" height="424" loading="lazy" alt="Sert zeminde maç yapan oyuncu">
+        <img src="gorsel/cim.jpg" width="352" height="424" loading="lazy" alt="Tenis kortu">
+      </div>
+    </section>
+
+    <section class="cift" id="dersler" aria-label="Ders ve turnuva">
+      <div class="kutu ders">
+        {{simge dersler|beyaz|salla}}
+        <h2>Ders haklarınızı takip edin</h2>
+        <p>Paketinizde kalan ders haklarını ve antrenörünüzün ders notlarını görüntüleyebilirsiniz.</p>
+        <div class="paket" aria-hidden="true">
+          <div><strong>Ders paketi</strong><span>5 dersin 3 dersi tamamlandı</span></div>
+          <div class="haklar"><i></i><i></i><i></i><i></i><i></i></div>
+          <ul>
+            <li>{{simge onay|lime|ciz}}<span>1. ders</span><span>Tamamlandı</span></li>
+            <li>{{simge onay|lime|ciz}}<span>2. ders</span><span>Tamamlandı</span></li>
+            <li>{{simge onay|lime|ciz}}<span>3. ders</span><span>Tamamlandı</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="kutu turnuva">
+        <div>
+          {{simge kupa|beyaz|zipla}}
+          <h2>Turnuvalara katılın</h2>
+          <p>Açık turnuvalara başvurabilir, maç programınızı, grup sıralamalarını ve eleme tablosunu izleyebilirsiniz.</p>
+          <svg class="agac" viewBox="0 0 250 168" aria-hidden="true"><path pathLength="1" d="M72 15h14v42h-14M86 36h8"/><path pathLength="1" d="M72 111h14v42h-14M86 132h8"/><path class="ikinci" pathLength="1" d="M166 36h14v96h-14M180 84h12"/><rect x="0" y="0" width="72" height="30" rx="15"/><text x="36" y="19.6">Ayşe</text><rect x="0" y="42" width="72" height="30" rx="15"/><text x="36" y="61.6">Can</text><rect x="0" y="96" width="72" height="30" rx="15"/><text x="36" y="115.6">Deniz</text><rect x="0" y="138" width="72" height="30" rx="15"/><text x="36" y="157.6">Mert</text><g class="kazanan"><rect x="94" y="21" width="72" height="30" rx="15"/><text x="130" y="40.6">Ayşe</text></g><g class="kazanan"><rect x="94" y="117" width="72" height="30" rx="15"/><text x="130" y="136.6">Mert</text></g><g class="kazanan ikinci"><rect x="194" y="58" width="52" height="52" rx="26"/><path style="stroke-dasharray:none;animation:none" transform="translate(208 72)" d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500v1.500a3 3 0 0 0 3.500 3M17 6h3.500v1.500a3 3 0 0 1-3.500 3M12 15v5.500M8 20.500h8"/></g></svg>
+        </div>
+        {{telefon turnuva|Uygulamada turnuva sayfası, maç programı ve grup sıralamaları görüntülenir.|kirpik}}
+      </div>
+    </section>
+
+    <section class="iki ters" id="tesisler" aria-labelledby="b-tesis">
+      <div>
+        <h2 id="b-tesis">Tesisinizi aynı uygulamadan yönetin</h2>
+        <p class="ozet">Kort takviminizi, onay taleplerini, dersleri ve turnuvaları ayrı bir yazılıma ihtiyaç duymadan takip edebilirsiniz.</p>
+        <ul class="satirlar">
+          {{satir takvim|Kort takvimi|Bütün kortların gününü tek ekranda görebilir, telefonla alınan rezervasyonları ekleyebilirsiniz.|lime}}
+          {{satir zil|Onay tercihi|Rezervasyonların doğrudan veya sizin onayınızla kesinleşmesini belirleyebilirsiniz.||salla}}
+          {{satir kort|Zemin ve tarife|Her kort için zemin, gündüz ve akşam ücreti tanımlayabilirsiniz.}}
+          {{satir dersler|Antrenör ve ders paketleri|Antrenörler kendi programını görür; katılım işlendikçe ders hakkı paketten düşülür.|ders}}
+          {{satir kupa|Turnuva yönetimi|Kayıtları alabilir, kura çekebilir ve maç saatlerini planlayabilirsiniz.|turnuva|zipla}}
+        </ul>
+      </div>
+      {{telefon tesis|Tesis uygulamasında kort takvimi incelenir ve boş bir saate rezervasyon eklenir.}}
+    </section>
+
+    <section class="sorular" id="sorular" aria-labelledby="b-soru">
+      <h2 id="b-soru">Sık sorulan sorular</h2>
+      <div>
+        <details><summary>Ödeme uygulama üzerinden mi yapılıyor?</summary><p>Hayır. Kort ücreti rezervasyon sırasında gösterilir ve tesiste ödenir.</p></details>
+        <details><summary>Rezervasyonum hemen onaylanır mı?</summary><p>Onay biçimini tesis belirler. Anında onay veren tesislerde rezervasyonunuz işlemi tamamladığınızda kesinleşir. Diğer tesislerde talebiniz tesis tarafından yanıtlanır ve sonuç size bildirilir.</p></details>
+        <details><summary>Rezervasyonumu iptal edebilir miyim?</summary><p>Evet. İptal süresini tesis belirler ve bu süre rezervasyon özetinde yer alır. İptal ettiğiniz saat diğer oyunculara yeniden açılır.</p></details>
+        <details><summary>Tesis uygulamada kayıtlı değilse skor tutabilir miyim?</summary><p>Evet. Rakibinizin adını yazarak rezervasyonsuz bir maç başlatabilir ve skoru aynı şekilde takip edebilirsiniz.</p></details>
+        <details><summary>Tesisimi nasıl ekleyebilirim?</summary><p>Uygulamada Hesabım sayfasındaki "Tesisinizi ekleyin" bölümünden başvurabilirsiniz. Tesis bilgileriniz incelendikten sonra kortlarınız rezervasyona açılır.</p></details>
+      </div>
+    </section>
+
+    <section class="indir" id="indir" aria-labelledby="b-indir" data-zemin="cim">
+      {{KORT}}
+      <div class="indir-kart">
+        <img src="gorsel/logo-sports-altta.svg" width="96" height="133" alt="">
+        <div>
+          <h2 id="b-indir">Uygulama yayıma hazırlanıyor</h2>
+          <p>Federico Sports, iPhone ve Android telefonlar için App Store ve Google Play'de yayımlanacaktır.</p>
+          <ul><li><span>App Store</span>Yakında</li><li><span>Google Play</span>Yakında</li></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <img src="gorsel/federico-sports-yatay.svg" width="137" height="24" alt="Federico Sports" loading="lazy">
+    <p>Videolardaki tesis, kişi ve ücretler örnek veridir.</p>
+    <button type="button" id="hareket" aria-pressed="false">Hareketi durdur</button>
+  </footer>
+  <script src="hareket.js"></script>
+</body>
+</html>

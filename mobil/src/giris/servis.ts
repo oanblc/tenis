@@ -1,0 +1,28 @@
+/** Bir kişi aynı anda oyuncu, antrenör ve tesis yetkilisi olabilir; tesisId, yetkilisi olduğu tesistir. */
+export type Kullanici = { telefon: string; ad: string; tesisId?: string; antrenor?: boolean; /** Platform yöneticisi. */ yonetici?: boolean };
+/** Numaraya tesisler tarafından tanımlanan yetkiler; ad, kişi henüz üye değilse kullanılır. */
+export type Roller = { ad?: string; tesisId?: string; antrenor?: boolean; yonetici?: boolean };
+export type Gorunum = 'oyuncu' | 'antrenor' | 'tesis' | 'yonetim';
+
+export const gorunumler = (k: Kullanici): Gorunum[] => ['oyuncu', ...(k.antrenor ? (['antrenor'] as const) : []), ...(k.tesisId ? (['tesis'] as const) : []), ...(k.yonetici ? (['yonetim'] as const) : [])];
+
+export type HataTuru = 'yanlis' | 'suresi-doldu' | 'cok-deneme' | 'bekle' | 'baglanti';
+
+export class GirisHatasi extends Error {
+  constructor(readonly tur: HataTuru, mesaj: string) {
+    super(mesaj);
+  }
+}
+
+/** Ekranlar yalnızca bunu tanır. Sunucu hazır olunca aynı arayüzle yazılıp sahtesinin yerine geçecek. */
+export interface GirisServisi {
+  kodGonder(telefon: string): Promise<{ tekrarSaniye: number; /** Numaraya gerçekten SMS gönderildi. */ sms?: boolean }>;
+  /** Kayıtlı kişide kullanıcıyı, yeni kişide null döndürür. */
+  kodDogrula(telefon: string, kod: string): Promise<Kullanici | null>;
+  kaydol(telefon: string, ad: string): Promise<Kullanici>;
+  /** Sonradan verilen ya da kaldırılan yetkileri işler. */
+  yetkileriYenile(k: Kullanici): Promise<Kullanici>;
+  adDegistir(telefon: string, ad: string): Promise<void>;
+  /** Üyelik kaydını siler; kişi aynı numarayla yeniden kaydolabilir. */
+  hesapSil(telefon: string): Promise<void>;
+}
