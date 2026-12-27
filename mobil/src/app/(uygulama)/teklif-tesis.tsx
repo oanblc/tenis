@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { useOturum } from '@/giris/oturum';
 import { EN_ERKEN_SAAT, profilIli } from '@/rakip/kurallar';
+import { sunucuda } from '@/sunucu/kimlik';
 import { Bolum, SatirDugme } from '@/tasarim/form';
 import { geriGit } from '@/tasarim/geri';
 import { Adim, Durum } from '@/tasarim/parcalar';
@@ -16,7 +17,8 @@ export default function TeklifTesis() {
   const simdi = useSimdi();
   const { veri, hata, yenile } = useVeri(`teklif-tesis:${telefon}:${rakip}`, async () => {
     const oyuncu = await rakipServisi.oyuncu(telefon, rakip);
-    const tesisler = oyuncu ? await tesisServisi.tesisler(EN_ERKEN_SAAT, profilIli(oyuncu)) : [];
+    // Maç teklifleri henüz sunucuda değildir; gerçek tesislerde teklif oluşturulamaz.
+    const tesisler = oyuncu ? (await tesisServisi.tesisler(EN_ERKEN_SAAT, profilIli(oyuncu))).filter((x) => !sunucuda(x.tesis.id)) : [];
     return { oyuncu, tesisler };
   });
   const o = veri?.oyuncu;

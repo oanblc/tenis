@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { geriGit } from '@/tasarim/geri';
 import { hataMetni, useOturum } from '@/giris/oturum';
@@ -59,6 +59,9 @@ export default function Telefon() {
         />
       </View>
       <Hata metin={yanlisBas ? 'Cep telefonu numarası 5 ile başlamalıdır.' : hata} />
+      <Pressable accessibilityRole="link" onPress={() => router.push('/aydinlatma')} style={s.kvkk}>
+        <Text style={s.kvkkYazi}>Kişisel verileriniz hakkında <Text style={s.baglanti}>Aydınlatma metni</Text></Text>
+      </Pressable>
     </Adim>
   );
 }
@@ -66,5 +69,8 @@ export default function Telefon() {
 const s = StyleSheet.create({
   kutu: { minHeight: 76, borderRadius: 28, paddingHorizontal: 20, backgroundColor: renk.kart, flexDirection: 'row', alignItems: 'center', gap: 12 },
   ulke: { fontFamily: yazi.ince, fontSize: 28, color: renk.soluk },
+  kvkk: { marginTop: 8, minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
+  kvkkYazi: { fontFamily: yazi.normal, fontSize: 15, lineHeight: 21, color: renk.soluk },
+  baglanti: { color: renk.murekkep, textDecorationLine: 'underline' },
   giris: { flex: 1, height: 76, fontFamily: yazi.ince, fontSize: 28, letterSpacing: -0.5, color: renk.murekkep },
 });

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { adGecerli, adSade } from '@/giris/ad';
@@ -6,7 +7,7 @@ import { telefonBicimle } from '@/giris/telefon';
 import { useIslem } from '@/rezervasyon/islem';
 import { BilgiKutusu } from '@/tasarim/BilgiKutusu';
 import { sormadanCik, useDegisti } from '@/tasarim/ayrilma';
-import { Bolum } from '@/tasarim/form';
+import { Bolum, SatirDugme } from '@/tasarim/form';
 import { geriGit } from '@/tasarim/geri';
 import { Liste } from '@/tasarim/grup';
 import { sor } from '@/tasarim/Popup';
@@ -40,6 +41,7 @@ export default function HesapBilgileri() {
           <MetinAlani ad="Ad ve soyad" value={ad} onChangeText={(x) => { setHata(''); setAd(x); }} autoCapitalize="words" autoComplete="name" autoCorrect={false} maxLength={60} />
         </Liste>
         <BilgiKutusu satirlar={[['Cep telefonu', `+90 ${telefonBicimle(kullanici.telefon)}`]]} />
+        <SatirDugme simge="belge" ad="Aydınlatma metni" not="Kişisel verilerinizin işlenmesi" bas={() => router.push('/aydinlatma')} />
       </Bolum>
       <Ikincil tehlikeli ad={silme.bekliyor ? 'Hesabınız siliniyor' : 'Hesabı sil'} bas={silSor} />
       <Hata metin={silme.hata} />

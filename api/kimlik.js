@@ -19,7 +19,7 @@ function adGecerli(ad) {
   const parcalar = ad.split(' ');
   return parcalar.length >= 2 && ad.length <= 60 && parcalar.every((p) => /^[\p{L}\p{M}'’.-]+$/u.test(p));
 }
-const jetonOzeti = (jeton) => createHash('sha256').update(jeton).digest('base64url');
+export const jetonOzeti = (jeton) => createHash('sha256').update(jeton).digest('base64url');
 export const kodOzeti = (gizli, telefon, kod) => createHmac('sha256', gizli).update(`${telefon}:${kod}`).digest('base64url');
 const esit = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const cakisma = (e) => e.code === 11000;
@@ -31,9 +31,9 @@ export async function kimlikDizinleri({ kisiler, oturumlar, kodlar }) {
   await kodlar.createIndex({ tarih: 1 }, { expireAfterSeconds: 25 * 3600 });
 }
 
-/** gonder null ise SMS bilgileri tanımlı değildir. Kodlar ve oturum anahtarları veritabanında yalnızca özet olarak durur. */
-export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
-  const gorunum = ({ telefon, ad }) => ({ telefon, ad });
+/** tesisler: kişinin tesis ve rezervasyon kayıtları. gonder null ise SMS bilgileri tanımlı değildir. Kodlar ve oturum anahtarları veritabanında yalnızca özet olarak durur. */
+export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, tesisler, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
+  const gorunum = async ({ telefon, ad }) => ({ telefon, ad, ...(await tesisler?.roller(telefon)) });
   const jetonAc = async (tur, telefon, sure) => {
     const jeton = randomBytes(32).toString('base64url');
     await oturumlar.insertOne({ _id: jetonOzeti(jeton), tur, telefon, bitis: new Date(simdi() + sure) });
@@ -85,7 +85,7 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, s
       if (!kullanilan.modifiedCount) return { sonuc: 'suresi-doldu' };
       const kisi = await kisiler.findOne({ telefon });
       return kisi
-        ? { sonuc: 'tamam', jeton: await jetonAc('oturum', telefon, OTURUM_MS), kullanici: gorunum(kisi) }
+        ? { sonuc: 'tamam', jeton: await jetonAc('oturum', telefon, OTURUM_MS), kullanici: await gorunum(kisi) }
         : { sonuc: 'tamam', kayitJetonu: await jetonAc('kayit', telefon, KAYIT_MS), kullanici: null };
     },
 
@@ -101,7 +101,7 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, s
         // Başka bir cihazda az önce kaydolmuş; numara doğrulandığı için aynı hesabın oturumu açılır.
         if (!cakisma(e)) throw e;
       }
-      return { jeton: await jetonAc('oturum', telefon, OTURUM_MS), kullanici: gorunum(await kisiler.findOne({ telefon })) };
+      return { jeton: await jetonAc('oturum', telefon, OTURUM_MS), kullanici: await gorunum(await kisiler.findOne({ telefon })) };
     },
 
     async ben(jeton) {
@@ -110,17 +110,24 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, gonder, s
       if (o.bitis.getTime() - simdi() < OTURUM_MS - GUN_MS) await oturumlar.updateOne({ _id: o._id }, { $set: { bitis: new Date(simdi() + OTURUM_MS) } });
       return gorunum(kisi);
     },
+    /** Açık oturumun sahibi. */
+    async kisi(jeton) {
+      const { telefon, ad } = (await oturum(jeton)).kisi;
+      return { telefon, ad };
+    },
     async adDegistir(jeton, yazilan) {
       const { kisi } = await oturum(jeton);
       const ad = adSade(yazilan);
       if (!adGecerli(ad)) throw new Hata(400, 'gecersiz');
       await kisiler.updateOne({ _id: kisi._id }, { $set: { ad } });
+      await tesisler?.adDegisti(kisi.telefon, ad);
       return gorunum({ ...kisi, ad });
     },
     cik: (jeton) => oturumlar.deleteOne({ _id: jetonOzeti(jeton) }),
     /** Hesabı ve bütün cihazlardaki oturumlarını siler. */
     async hesapSil(jeton) {
       const { kisi } = await oturum(jeton);
+      await tesisler?.hesapSiliniyor(kisi.telefon);
       await oturumlar.deleteMany({ telefon: kisi.telefon });
       await kisiler.deleteOne({ _id: kisi._id });
     },

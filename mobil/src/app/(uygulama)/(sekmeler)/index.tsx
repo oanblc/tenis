@@ -8,6 +8,7 @@ import { useOturum } from '@/giris/oturum';
 import { kmYaz, uzaklikKm, yakinaGore } from '@/konum/iller';
 import { useKonum } from '@/konum/Konum';
 import { teklifDurumu } from '@/rakip/kurallar';
+import { sunucuda } from '@/sunucu/kimlik';
 import { Grup } from '@/tasarim/grup';
 import { useKlavye } from '@/tasarim/klavye';
 import { Kort } from '@/tasarim/Kort';
@@ -27,7 +28,8 @@ export default function Tesisler() {
   const { hazir, il, nokta, konumuKullan } = useKonum();
   const [araniyor, setAraniyor] = useState(false);
   const { veri, hata, yenile } = useVeri(`tesisler:${il}`, async () => (il ? tesisServisi.tesisler(0, il) : []));
-  const telefon = useOturum().kullanici?.telefon ?? '';
+  const { kullanici } = useOturum();
+  const telefon = kullanici?.telefon ?? '';
   const { veri: teklifler } = useVeri(`gelen-teklif:${telefon}`, () => rakipServisi.teklifler(telefon));
   const bekleyen = teklifler?.filter((t) => t.gelen && teklifDurumu(t, simdi) === 'bekliyor').length ?? 0;
   const sonuc = yakinaGore(veri?.filter((s) => eslesir(s.tesis, arama)) ?? [], nokta, (x) => x.tesis.nokta);
@@ -47,7 +49,7 @@ export default function Tesisler() {
       keyboardDismissMode="on-drag"
       data={sonuc}
       keyExtractor={(s) => s.tesis.id}
-      renderItem={({ item }) => <TesisKarti tesis={item.tesis} enYakin={item.enYakin} simdi={simdi} km={nokta && item.tesis.nokta ? kmYaz(uzaklikKm(nokta, item.tesis.nokta)) : null} />}
+      renderItem={({ item }) => <TesisKarti ornek={Boolean(kullanici?.sunucu) && !sunucuda(item.tesis.id)} tesis={item.tesis} enYakin={item.enYakin} simdi={simdi} km={nokta && item.tesis.nokta ? kmYaz(uzaklikKm(nokta, item.tesis.nokta)) : null} />}
       ListHeaderComponent={
         <View style={{ gap: 18, marginBottom: 4 }}>
           <View style={s.ust}>
@@ -100,13 +102,13 @@ export default function Tesisler() {
           <Durum />
         )
       }
-      ListFooterComponent={veri && il ? <GelistirmeNotu metin="Geliştirme sürümü: tesis ve saat bilgileri örnektir" /> : undefined}
+      ListFooterComponent={veri && il ? <GelistirmeNotu metin={kullanici?.sunucu ? 'Geliştirme sürümü: “Örnek” yazan tesisler gerçek değildir' : 'Geliştirme sürümü: tesis ve saat bilgileri örnektir'} /> : undefined}
     />
   );
 }
 
-function TesisKarti({ tesis, enYakin, simdi, km }: { tesis: Tesis; enYakin: EnYakin; simdi: number; /** Kuş uçuşu uzaklık. */ km: string | null }) {
-  const yer = `${tesis.semt}${km ? `, ${km}\n` : ', '}${tesis.kortlar.length} kort`;
+function TesisKarti({ ornek, tesis, enYakin, simdi, km }: { /** Gerçek tesislerle birlikte listelenen örnek tesis. */ ornek: boolean; tesis: Tesis; enYakin: EnYakin; simdi: number; /** Kuş uçuşu uzaklık. */ km: string | null }) {
+  const yer = `${ornek ? 'Örnek, ' : ''}${tesis.semt}${km ? `, ${km}\n` : ', '}${tesis.kortlar.length} kort`;
   const bos = enYakin ? `${gunAdi(enYakin.gun, simdi)} ${saatYaz(enYakin.saat)}` : 'Uygun saat yok';
   const enAz = tl(enDusukFiyat(tesis));
   return (

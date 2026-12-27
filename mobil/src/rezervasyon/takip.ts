@@ -68,7 +68,8 @@ export function ornekTakip({ depo, simdi, sirayla, tesisler, rezler }: Ic) {
       for (const t of suren) {
         // Saati kendisi alan oyuncunun takibi sona erer.
         const aldi = kendiSaati(rez.filter((r) => r.telefon === t.telefon), t, simdi());
-        if (!aldi && !(await kiralanir(t))) continue;
+        // Tesisin saatlerine ulaşılamazsa takip sürer.
+        if (!aldi && !(await kiralanir(t).catch(() => false))) continue;
         await kayitlar.yaz({ ...t, bitti: true });
         if (!aldi) sonuc.push(t);
       }

@@ -7,46 +7,10 @@ import { ayarOku } from './ayar.js';
 import { depo as s3Depo } from './depo.js';
 import { GUNLUK_SINIR, kimlik } from './kimlik.js';
 import { EN_COK, medya } from './medya.js';
+import { sahteKoleksiyon } from './sahteKoleksiyon.js';
 import { uygulama } from './uygulama.js';
 import { geriYukle, gunlukYedek } from './yedek.js';
 
-const say = (x) => (x instanceof Date ? x.getTime() : x);
-const uyar = (k, f) => Object.entries(f).every(([a, v]) => (v && v.$lt !== undefined ? say(k[a]) < say(v.$lt) : v && v.$gt !== undefined ? say(k[a]) > say(v.$gt) : k[a] === v));
-/** tekil: aynı değerin ikinci kez yazılamayacağı alanlar. */
-function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
-  const bul = (f = {}) => kayitlar.filter((k) => uyar(k, f));
-  const ekle = (k) => {
-    if (tekil.some((a) => k[a] !== undefined && kayitlar.some((x) => x[a] === k[a]))) throw Object.assign(new Error('çakışma'), { code: 11000 });
-    kayitlar.push(k);
-  };
-  const isle = (k, { $set = {}, $inc = {} }) => {
-    Object.assign(k, $set);
-    for (const [a, n] of Object.entries($inc)) k[a] = (k[a] ?? 0) + n;
-  };
-  const sil = (k) => k && kayitlar.splice(kayitlar.indexOf(k), 1);
-  return {
-    kayitlar,
-    findOne: async (f) => (bul(f)[0] ? { ...bul(f)[0] } : null),
-    countDocuments: async (f) => bul(f).length,
-    insertOne: async (k) => ekle(k),
-    updateOne: async (f, islem, { upsert } = {}) => {
-      const k = bul(f)[0];
-      if (k) isle(k, islem);
-      else if (upsert) ekle({ ...f, ...islem.$set });
-      return { modifiedCount: k ? 1 : 0 };
-    },
-    findOneAndUpdate: async (f, islem) => {
-      const k = bul(f)[0];
-      const once = k ? { ...k } : null;
-      if (k) isle(k, islem);
-      return once;
-    },
-    findOneAndDelete: async (f) => { const k = bul(f)[0]; sil(k); return k ?? null; },
-    deleteOne: async (f) => void sil(bul(f)[0]),
-    deleteMany: async (f) => bul(f).forEach(sil),
-    find: (f) => { const d = bul(f); return { sort: () => ({ toArray: async () => d }), toArray: async () => d, [Symbol.asyncIterator]: () => d.values() }; },
-  };
-}
 function sahteDepo() {
   const d = new Map();
   return {

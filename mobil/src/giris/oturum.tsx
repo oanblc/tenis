@@ -160,8 +160,15 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
       },
       async hesapSil() {
         if (!kullanici) return;
-        await hesapServisi.sil(kullanici.telefon);
-        await servis.hesapSil(kullanici.telefon);
+        const { telefon: no, sunucu } = kullanici;
+        if (sunucu) {
+          // Sunucu kabul etmezse telefondaki kayıtlar korunur; kabul ettiyse telefondaki kopyalar silmeyi engellemez.
+          await servis.hesapSil(no);
+          await hesapServisi.sil(no).catch(() => {});
+        } else {
+          await hesapServisi.sil(no);
+          await servis.hesapSil(no);
+        }
         await cik();
       },
       async ornekHesabaGec(no) {

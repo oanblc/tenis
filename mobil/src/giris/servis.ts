@@ -1,5 +1,5 @@
 /** Bir kişi aynı anda oyuncu, antrenör ve tesis yetkilisi olabilir; tesisId, yetkilisi olduğu tesistir. */
-export type Kullanici = { telefon: string; ad: string; tesisId?: string; antrenor?: boolean; /** Platform yöneticisi. */ yonetici?: boolean };
+export type Kullanici = { telefon: string; ad: string; tesisId?: string; antrenor?: boolean; /** Platform yöneticisi. */ yonetici?: boolean; /** Hesabı sunucuda; telefondaki örnek üyeliklerde bulunmaz. */ sunucu?: true };
 /** Numaraya tesisler tarafından tanımlanan yetkiler; ad, kişi henüz üye değilse kullanılır. */
 export type Roller = { ad?: string; tesisId?: string; antrenor?: boolean; yonetici?: boolean };
 export type Gorunum = 'oyuncu' | 'antrenor' | 'tesis' | 'yonetim';

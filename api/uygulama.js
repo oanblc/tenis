@@ -2,17 +2,20 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 
 import { Hata } from './hata.js';
+import { RezervasyonHatasi } from './ortak.js';
 
 const EN_UZUN = 2000;
+/** Kort listesi ve kapatma planı uzun olabilir. */
+const EN_UZUN_ISLEM = 200_000;
 const ozet = (m) => createHash('sha256').update(m).digest();
 
-async function govde(istek) {
+async function govde(istek, enUzun = EN_UZUN) {
   if (!/^application\/json\b/.test(istek.headers['content-type'] ?? '')) throw new Hata(400, 'gecersiz');
   istek.setEncoding('utf8');
   let ham = '';
   for await (const parca of istek) {
     ham += parca;
-    if (ham.length > EN_UZUN) throw new Hata(413, 'buyuk');
+    if (ham.length > enUzun) throw new Hata(413, 'buyuk');
   }
   try {
     const v = JSON.parse(ham);
@@ -21,12 +24,18 @@ async function govde(istek) {
   throw new Hata(400, 'gecersiz');
 }
 
+function tasiyici(istek) {
+  const jeton = /^Bearer (\S+)$/.exec(istek.headers.authorization ?? '')?.[1];
+  if (!jeton) throw new Hata(401, 'oturum');
+  return jeton;
+}
+
 /**
- * Giriş ve hesap uçları kişinin oturumuyla çalışır.
+ * Giriş, hesap, tesis ve rezervasyon uçları kişinin oturumuyla çalışır.
  * Maçlar henüz sunucuda bulunmadığı için bir çekimin kime ait olduğu denetlenemez; medya uçları bu yüzden
  * şimdilik sunucu anahtarı ister. Bu anahtar mobil uygulamaya konmaz.
  */
-export function uygulama({ kimlik, medya, durum, anahtar, yaz = console.error }) {
+export function uygulama({ kimlik, tesisler, medya, durum, anahtar, yaz = console.error }) {
   const beklenen = ozet(`Bearer ${anahtar}`);
 
   const hesap = {
@@ -61,9 +70,14 @@ export function uygulama({ kimlik, medya, durum, anahtar, yaz = console.error })
     const [kok, ...kalan] = pathname.slice(1).split('/');
     if (kok === 'medya') return medyaUcu(istek, kalan, searchParams);
     const uc = `${istek.method} ${pathname}`;
+    if (uc === 'POST /islem') {
+      const jeton = tasiyici(istek);
+      const kisi = await kimlik.kisi(jeton);
+      const { ad, args } = await govde(istek, EN_UZUN_ISLEM);
+      return [200, { sonuc: await tesisler.islem(kisi, ad, args) }];
+    }
     if (!Object.hasOwn(hesap, uc)) throw new Hata(404, 'yok');
-    const jeton = /^Bearer (\S+)$/.exec(istek.headers.authorization ?? '')?.[1];
-    if (!uc.startsWith('POST /kod/') && !jeton) throw new Hata(401, 'oturum');
+    const jeton = uc.startsWith('POST /kod/') ? null : tasiyici(istek);
     return [200, await hesap[uc](jeton, ['POST', 'PATCH'].includes(istek.method) ? await govde(istek) : null)];
   }
 
@@ -72,6 +86,7 @@ export function uygulama({ kimlik, medya, durum, anahtar, yaz = console.error })
     try {
       cevap(...(await yanitla(istek)));
     } catch (e) {
+      if (e instanceof RezervasyonHatasi) return cevap(409, { hata: e.tur, mesaj: e.message });
       if (e instanceof Hata) return cevap(e.durum, { hata: e.message });
       yaz(`İstek tamamlanamadı: ${e.message}`);
       cevap(500, { hata: 'sunucu' });

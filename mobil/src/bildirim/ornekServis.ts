@@ -9,6 +9,7 @@ import { NEDENIYLE, baslangicMs, bitisi, durumu, yanitYarisi, type Kisi, type Re
 import { DOLU_METNI, kisaAd, teklifDurumu } from '@/rakip/kurallar';
 import type { Teklif } from '@/rakip/ornekServis';
 import type { Sikayet } from '@/sikayet/ornekServis';
+import { sunucuda } from '@/sunucu/kimlik';
 import type { SaatTakibi } from '@/rezervasyon/takip';
 import { ORNEK_TESISLER } from '@/tesis/ornekServis';
 import { aralikYaz, gunEkle, gunParcala, saatYaz } from '@/tesis/saat';
@@ -24,7 +25,7 @@ type Degisim = { eski: string | null; yeni: string };
 
 const SAAT_MS = 3_600_000;
 const DAKIKA_MS = 60_000;
-const IZLENEN = /^(rez2|kapatma|paket|davet|teklif|sikayet|mac|turnuva|turnuvakayit|tesis)_t?\d+$|^tmac_\d+-\d+$|^dersnotu_\d+$|^hocalar_/;
+const IZLENEN = /^(rez2|kapatma|paket|davet|teklif|sikayet|mac|turnuva|turnuvakayit|tesis)_t?\d+$|^tmac_\d+-\d+$|^dersnotu_\d+$|^hocalar_|^(rez2|davet)_s-/;
 
 /** Her işlemin değiştirdiği kayıtları toplar; bir işlemde iki kez yazılan kayıt tek değişikliktir. */
 export function izlenenDepo(depo: Depo, islendi: (degisenler: Map<string, Degisim>, bitti: () => void) => void): Depo {
@@ -85,7 +86,8 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
   async function tesisDegistirdi<K extends 'rezIptal' | 'rezKort' | 'rezKisa' | 'dersIptal' | 'paketIptal'>(telefon: string, tesisAd: string, kod: K, p: Parameters<(typeof BILDIRIM)[K]['yaz']>[0], yol: string, ms: number) {
     await ekle(oyuncu(telefon), kod, p, yol, ms);
     // Hesabı olmayan kişinin izin kaydı da yoktur.
-    if (!sms || !telefonGecerli(telefon) || (await ayar(telefon)).izin === 'verildi') return;
+    // Sunucudaki rezervasyonun SMS'ini sunucu gönderir.
+    if (!sms || sunucuda(yol.split('/').at(-1)) || !telefonGecerli(telefon) || (await ayar(telefon)).izin === 'verildi') return;
     const metin = (BILDIRIM[kod].yaz as (x: typeof p) => [string, string])(p)[1];
     void sms(telefon, metin.startsWith(tesisAd) ? metin : `${tesisAd}: ${metin}`).catch(() => {});
   }

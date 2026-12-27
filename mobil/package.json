@@ -8,6 +8,7 @@
     "ios": "expo start --ios",
     "android": "expo start --android",
     "test": "node --import tsx --test test/*.test.ts",
+    "ortak": "node ortak-derle.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
   "devDependencies": {
     "@types/node": "^20.19.0",
     "@types/react": "~19.2.4",
+    "esbuild": "0.28.2",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3"
   },

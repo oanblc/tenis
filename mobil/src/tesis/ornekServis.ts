@@ -1,9 +1,8 @@
 import { ayniIl, ilBul } from '@/konum/iller';
 
-import { bosSaatler, gunListesi, kiralanabilir } from './saat';
-import type { AntrenorKaydi, Dogrulama, DoluSaatler, EnYakin, Gun, Tesis, TesisServisi } from './tipler';
-
-export const ORTAK = { yanitDakika: 30, acikSinir: 2, enAzSure: 1, gunlukSinir: 3, iptalSaat: 0, dersIptalSaat: 6, paketGun: 90 };
+import { enYakinBos } from './saat';
+import { ORTAK } from './varsayilan';
+import type { AntrenorKaydi, Dogrulama, DoluSaatler, Gun, Tesis, TesisServisi } from './tipler';
 
 /** Yetkilinin ve antrenörlerin numarası oyuncuya giden Tesis'te bulunmaz. */
 export type TesisKaydi = Omit<Tesis, 'antrenorler'> & { antrenorler: AntrenorKaydi[]; yetkili?: { telefon: string; ad: string }; /** Örnek tesislerde bulunmaz; onlar yayındadır. */ dogrulama?: Dogrulama };
@@ -94,21 +93,13 @@ export function ornekServis(simdi: () => number = Date.now, gecikmeMs = 350, ekD
     const [ornek, ek] = [ornekTesis ? doluUret(ornekTesis, gun) : {}, await ekDolu(t.id, gun)];
     return Object.fromEntries(t.kortlar.map((k) => [k.id, [...(ornek[k.id] ?? []).filter((s) => s >= t.acilis && s < t.kapanis), ...(ek[k.id] ?? [])]]));
   };
-  const enYakinBos = async (t: Tesis, ms: number, enErken: number): Promise<EnYakin> => {
-    for (const gun of gunListesi(ms)) {
-      const dolu = await doluluk(t, gun);
-      const bos = t.kortlar.flatMap((k) => kiralanabilir(bosSaatler(t, k.id, gun, dolu, enErken > 0 ? ms + enErken * 3_600_000 - 1 : ms), t.enAzSure));
-      if (bos.length > 0) return { gun, saat: Math.min(...bos) };
-    }
-    return null;
-  };
   return {
     async tesisler(enErken = 0, il) {
       await bekle();
       return Promise.all(
         (await Promise.all((await hepsi()).filter(yayinda).map(guncelle)))
           .filter((t) => !il || ayniIl(t.sehir, il))
-          .map(async (tesis) => ({ tesis, enYakin: await enYakinBos(tesis, simdi(), enErken) })),
+          .map(async (tesis) => ({ tesis, enYakin: await enYakinBos(tesis, (gun) => doluluk(tesis, gun), simdi(), enErken) })),
       );
     },
     async iller() {

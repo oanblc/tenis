@@ -37,7 +37,7 @@ test('yeni kişi sunucuda kaydolur ve oturumu saklanır', async () => {
   }, { ornek: true });
   assert.deepEqual(await servis.kodGonder(NO), { tekrarSaniye: 60, sms: true });
   assert.equal(await servis.kodDogrula(NO, '482913'), null);
-  assert.deepEqual(await servis.kaydol(NO, 'Ada Ak'), { telefon: NO, ad: 'Ada Ak', antrenor: true });
+  assert.deepEqual(await servis.kaydol(NO, 'Ada Ak'), { telefon: NO, ad: 'Ada Ak', antrenor: true, sunucu: true });
   assert.equal(giden[2].jeton, 'Bearer k1');
   assert.deepEqual(JSON.parse(m.get('jeton')!), { telefon: NO, jeton: 'j1' });
 });

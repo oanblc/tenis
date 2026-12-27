@@ -19,6 +19,10 @@ import type { SikayetPaneli, SikayetServisi } from '@/sikayet/kurallar';
 import type { TurnuvaPaneli, TurnuvaServisi } from '@/turnuva/kurallar';
 import type { YonetimServisi } from '@/yonetim/kurallar';
 
+import { birlesikServisler } from '@/sunucu/birlesik';
+import { sunucuIstemcisi } from '@/sunucu/istemci';
+import { YONETICI } from '@/yonetim/ornekServis';
+
 import { ornekServis } from './ornekServis';
 import type { TesisServisi } from './tipler';
 
@@ -30,13 +34,20 @@ const kapali = async (): Promise<never> => {
 const ornekRezervasyonlar = __DEV__
   ? ornekRezervasyon({ oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync }, () => tesisServisi, Date.now, Math.random, smsHizmeti?.bilgi, aniDosyasiSil)
   : null;
-export const tesisServisi: TesisServisi = ornekRezervasyonlar
-  ? ornekServis(Date.now, 350, ornekRezervasyonlar.doluSaatler, ornekRezervasyonlar.ayar, ornekRezervasyonlar.eklenenTesisler)
-  : { tesisler: kapali, iller: kapali, tesis: kapali, doluSaatler: kapali };
-export const rezervasyonServisi: RezervasyonServisi = ornekRezervasyonlar?.oyuncu ?? { olustur: kapali, listele: kapali, getir: kapali, iptal: kapali, cakisanlar: kapali };
+const birlesik = birlesikServisler(sunucuIstemcisi(SecureStore.getItemAsync), ornekRezervasyonlar && {
+  tesis: ornekServis(Date.now, 350, ornekRezervasyonlar.doluSaatler, ornekRezervasyonlar.ayar, ornekRezervasyonlar.eklenenTesisler),
+  rezervasyon: ornekRezervasyonlar.oyuncu,
+  panel: ornekRezervasyonlar.panel,
+  yonetim: ornekRezervasyonlar.yonetim,
+  bildirim: ornekRezervasyonlar.bildirim,
+  yansit: ornekRezervasyonlar.yansit,
+});
+export const tesisServisi: TesisServisi = birlesik.tesis;
+export const rezervasyonServisi: RezervasyonServisi = birlesik.rezervasyon;
+export const panelServisi: PanelServisi = birlesik.panel;
+export const yonetimServisi: YonetimServisi = birlesik.yonetim;
 export const hesapServisi: HesapServisi = ornekRezervasyonlar?.hesap ?? { adDegistir: kapali, sil: kapali };
 export const takipServisi: TakipServisi = ornekRezervasyonlar?.takip ?? { listele: kapali, ekle: kapali, birak: kapali };
-export const panelServisi: PanelServisi = ornekRezervasyonlar?.panel ?? { takvim: kapali, talepler: kapali, getir: kapali, yanitla: kapali, kaydet: kapali, iptal: kapali, ayarKaydet: kapali, bilgiKaydet: kapali, tesisEkle: kapali, dogrulama: kapali, incelemeyeGonder: kapali, antrenorler: kapali, antrenorKaydet: kapali, antrenorCikar: kapali, kapatmalar: kapali, kapatmaPlani: kapali, saatDisi: kapali, kapat: kapali, kortAc: kapali };
 export const dersServisi: DersServisi = ornekRezervasyonlar?.ders ?? { paketler: kapali, paket: kapali, talepEt: kapali, talebiGeriCek: kapali, uygunSaatler: kapali, dersAyir: kapali, uzatmaIste: kapali, antrenorNotu: kapali };
 export const antrenorServisi: AntrenorServisi = ornekRezervasyonlar?.antrenor ?? { tesisler: kapali, program: kapali, ders: kapali, katilim: kapali, saatler: kapali, saatKaydet: kapali, izinler: kapali, izinEkle: kapali, izinKaldir: kapali, notKaydet: kapali };
 export const macServisi: MacServisi = ornekRezervasyonlar?.mac ?? { baslat: kapali, serbestBaslat: kapali, katil: kapali, mac: kapali, maclar: kapali, rezervasyonMaci: kapali, skorYaz: kapali, yetkiVer: kapali, rakipBelirle: kapali, sonucYanitla: kapali, bitir: kapali, yenidenAc: kapali, siraliKaydet: kapali, sirali: kapali, siradakiniBaslat: kapali };
@@ -48,9 +59,8 @@ export const turnuvaServisi: TurnuvaServisi = ornekRezervasyonlar?.turnuva.oyunc
 export const turnuvaPaneli: TurnuvaPaneli = ornekRezervasyonlar?.turnuva.panel ?? { listele: kapali, getir: kapali, kaydet: kapali, iptal: kapali, bitisUzat: kapali, bosKortSaati: kapali, oyuncuEkle: kapali, onayla: kapali, reddet: kapali, cikar: kapali, musaitlikKaydet: kapali, kuraCek: kapali, taslakSil: kapali, yayimla: kapali, elemeKur: kapali, otomatikYerlestir: kapali, macSaatleri: kapali, macTasi: kapali, gelisKaydet: kapali, skorKaydet: kapali, hukmenKaydet: kapali, yedekAl: kapali };
 void ornekRezervasyonlar?.turnuva.ornekleriEkle();
 export const sikayetServisi: SikayetServisi = ornekRezervasyonlar?.sikayet.oyuncu ?? { hedef: kapali, gonder: kapali };
-export const sikayetPaneli: SikayetPaneli = ornekRezervasyonlar?.sikayet.panel ?? { listele: kapali, getir: kapali, sonuclandir: kapali, profilAc: kapali };
-export const yonetimServisi: YonetimServisi = ornekRezervasyonlar?.yonetim ?? { basvurular: kapali, basvuru: kapali, onayla: kapali, duzeltmeIste: kapali };
-export const bildirimServisi: BildirimServisi = ornekRezervasyonlar?.bildirim ?? { liste: kapali, okundu: kapali, hepsiOkundu: kapali, ayar: kapali, izinYaz: kapali, iletisimYaz: kapali, grupYaz: kapali };
+export const sikayetPaneli: SikayetPaneli = ornekRezervasyonlar ? { ...ornekRezervasyonlar.sikayet.panel, /** Örnek şikâyetler yalnızca örnek yöneticiye gösterilir. */ listele: async (telefon) => (telefon === YONETICI.telefon ? ornekRezervasyonlar.sikayet.panel.listele(telefon) : []) } : { listele: kapali, getir: kapali, sonuclandir: kapali, profilAc: kapali };
+export const bildirimServisi: BildirimServisi = ornekRezervasyonlar ? { ...ornekRezervasyonlar.bildirim, liste: birlesik.bildirimListesi } : { liste: kapali, okundu: kapali, hepsiOkundu: kapali, ayar: kapali, izinYaz: kapali, iletisimYaz: kapali, grupYaz: kapali };
 export const roller: (telefon: string) => Promise<Roller> = ornekRezervasyonlar?.roller ?? kapali;
 export const dersPaneli: DersPaneli = ornekRezervasyonlar?.dersPanel ?? {
   paketler: kapali, paket: kapali, tanimla: kapali, dogrudanTanimla: kapali, reddet: kapali, odemeAl: kapali, uzat: kapali, uzatmayiReddet: kapali, aktarmaPlani: kapali, antrenorDegistir: kapali, iptal: kapali, isaretlenecek: kapali, katilim: kapali, iade: kapali,

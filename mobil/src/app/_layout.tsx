@@ -89,6 +89,7 @@ function Yollar() {
       <Stack.Protected guard={kullanici === null}>
         <Stack.Screen name="(giris)" options={{ animation: 'fade' }} />
       </Stack.Protected>
+      <Stack.Screen name="aydinlatma" />
     </Stack>
   );
 }

@@ -6,6 +6,7 @@ import { Zil } from '@/bildirim/Zil';
 import { DogrulamaKutusu } from '@/panel/DogrulamaKutusu';
 import { usePanel } from '@/panel/talepler';
 import { DURUM_ADI, NEDENIYLE, NEDEN_ADI, baslangicMs, kayitAcilabilir, type Kapatma, type TakvimKaydi } from '@/rezervasyon/kurallar';
+import { sunucuda } from '@/sunucu/kimlik';
 import { SatirDugme } from '@/tasarim/form';
 import { bildir, sor } from '@/tasarim/Popup';
 import { Cizim } from '@/tasarim/simge';
@@ -87,7 +88,7 @@ export default function Takvim() {
             <Cizelge tesis={veri.tesis} kayitlar={veri.kayitlar} kapatmalar={veri.kapatmalar} kapaliBas={kortAcSor} gun={gun} saatler={oncekiler ? saatler : kalan} simdi={simdi} />
           )}
           <Text style={s.ipucu}>Telefonla veya tesiste alınan bir rezervasyonu eklemek için boş bir saate dokununuz.</Text>
-          <GelistirmeNotu metin="Geliştirme sürümü: ayrıntısı açılmayan kayıtlar örnektir" />
+          {!sunucuda(tesisId) && <GelistirmeNotu metin="Geliştirme sürümü: ayrıntısı açılmayan kayıtlar örnektir" />}
         </>
       )}
     </Adim>

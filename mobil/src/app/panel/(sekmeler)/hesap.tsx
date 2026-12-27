@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import { HesapSayfasi } from '@/giris/HesapSayfasi';
 import { usePanel } from '@/panel/talepler';
+import { sunucuda } from '@/sunucu/kimlik';
 import { Bolum, SatirDugme } from '@/tasarim/form';
 import { renk } from '@/tasarim/tema';
 import { tesisServisi, useVeri } from '@/tesis/veri';
@@ -16,11 +17,11 @@ export default function PanelHesap() {
         <SatirDugme simge="kort" ad="Kortlar ve ücretler" bas={() => router.push('/panel/kortlar')} />
         <SatirDugme simge="ayar" ad="Rezervasyon kuralları" bas={() => router.push('/panel/kurallar')} />
       </Bolum>
-      <Bolum ad="Dersler ve turnuvalar">
+      {!sunucuda(tesisId) && <Bolum ad="Dersler ve turnuvalar">
         <SatirDugme simge="kisiler" ad="Antrenörler" bas={() => router.push('/panel/antrenorler')} />
         <SatirDugme simge="dersler" ad="Ders paketleri" bas={() => router.push('/panel/ders-ayarlari')} />
         <SatirDugme simge="kupa" ad="Turnuvalar" not={turnuvaIsi > 0 ? `Onay bekleyen kayıt: ${turnuvaIsi}` : undefined} zemin={turnuvaIsi > 0 ? renk.bekleme : undefined} bas={() => router.push('/panel/turnuvalar')} />
-      </Bolum>
+      </Bolum>}
     </HesapSayfasi>
   );
 }

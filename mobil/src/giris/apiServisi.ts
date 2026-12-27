@@ -1,14 +1,12 @@
+import { API_ADRESI, JETON, apiIste, baglantiHatasi as baglanti, beklenen, type Kasa } from '@/sunucu/istemci';
+
 import { birlestir, kodHatasi } from './sahteServis';
 import { GirisHatasi, type GirisServisi, type Kullanici, type Roller } from './servis';
 
-export const API_ADRESI = 'https://federicosports-api.up.railway.app';
-const JETON = 'jeton';
-
-type Kasa = { oku(anahtar: string): Promise<string | null>; yaz(anahtar: string, deger: string): Promise<void>; sil(anahtar: string): Promise<void> };
 type Ic = {
   /** Telefonun şifreli saklama alanı. */
   kasa: Kasa;
-  /** Yetkiler henüz sunucuda tutulmaz. */
+  /** Yalnızca geliştirmede: telefondaki örnek tesislerin verdiği yetkiler. */
   roller?: (telefon: string) => Promise<Roller>;
   /** Yalnızca geliştirmede: SMS gönderilmeyen numaralar cihazdaki örnek üyelikle girer. */
   yedek?: GirisServisi;
@@ -16,35 +14,14 @@ type Ic = {
   getir?: typeof fetch;
 };
 
-const baglanti = (metin: string) => new GirisHatasi('baglanti', metin);
-
 export function apiServisi({ kasa, roller = async () => ({}), yedek, adres = API_ADRESI, getir = fetch }: Ic): GirisServisi {
   /** Son kodu sunucunun gönderdiği numaralar. */
   const sunucuda = new Set<string>();
   const kayitJetonlari = new Map<string, string>();
 
-  const iste = async (yontem: string, yol: string, { jeton, govde }: { jeton?: string; govde?: object } = {}) => {
-    const kesici = new AbortController();
-    const sayac = setTimeout(() => kesici.abort(), 20_000);
-    try {
-      const yanit = await getir(adres + yol, {
-        method: yontem,
-        signal: kesici.signal,
-        headers: { ...(govde ? { 'Content-Type': 'application/json' } : {}), ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}) },
-        ...(govde ? { body: JSON.stringify(govde) } : {}),
-      });
-      return { durum: yanit.status, veri: await yanit.json() };
-    } catch {
-      throw baglanti('Sunucuya ulaşılamamıştır. Lütfen internet bağlantınızı kontrol ederek tekrar deneyiniz.');
-    } finally {
-      clearTimeout(sayac);
-    }
-  };
-  const beklenen = <T,>({ durum, veri }: { durum: number; veri: T }): T => {
-    if (durum === 401) throw new GirisHatasi('oturum', 'Oturumunuz sona ermiştir. Lütfen yeniden giriş yapınız.');
-    if (durum !== 200) throw baglanti('İşleminiz tamamlanamamıştır. Lütfen kısa bir süre sonra tekrar deneyiniz.');
-    return veri;
-  };
+  const iste = (yontem: string, yol: string, secenek?: { jeton?: string; govde?: object }) => apiIste(getir, adres, yontem, yol, secenek);
+  /** Sunucudaki yetki, örnek yetkinin önüne geçer. */
+  const kur = async (k: Kullanici): Promise<Kullanici> => ({ ...birlestir(k, { ...(await roller(k.telefon)), ...(k.tesisId ? { tesisId: k.tesisId } : {}), ...(k.yonetici ? { yonetici: true } : {}) }), sunucu: true });
   /** Kişinin sunucudaki oturumu; örnek üyelikte null. */
   const jetonu = async (telefon: string) => {
     const kayit = JSON.parse((await kasa.oku(JETON)) ?? 'null') as { telefon: string; jeton: string } | null;
@@ -52,7 +29,7 @@ export function apiServisi({ kasa, roller = async () => ({}), yedek, adres = API
   };
   const ac = async (jeton: string, kullanici: Kullanici) => {
     await kasa.yaz(JETON, JSON.stringify({ telefon: kullanici.telefon, jeton }));
-    return birlestir(kullanici, await roller(kullanici.telefon));
+    return kur(kullanici);
   };
 
   return {
@@ -89,11 +66,11 @@ export function apiServisi({ kasa, roller = async () => ({}), yedek, adres = API
     async yetkileriYenile(k) {
       const jeton = await jetonu(k.telefon);
       if (!jeton) return yedek ? yedek.yetkileriYenile(k) : k;
-      const guncel = await iste('GET', '/ben', { jeton }).then(beklenen).catch((e: GirisHatasi) => {
+      const guncel = await iste('GET', '/ben', { jeton }).then((y): Kullanici => beklenen(y)).catch((e: GirisHatasi) => {
         if (e.tur === 'oturum') throw e;
         return k; // Bağlantı yoksa kişi açık oturumuyla devam eder.
       });
-      return birlestir(guncel, await roller(k.telefon));
+      return kur(guncel);
     },
     async adDegistir(telefon, ad) {
       const jeton = await jetonu(telefon);

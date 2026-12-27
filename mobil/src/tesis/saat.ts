@@ -1,5 +1,5 @@
 import { sade } from '@/konum/iller';
-import type { DoluSaatler, Gun, Kort, Tesis } from './tipler';
+import type { DoluSaatler, EnYakin, Gun, Kort, Tesis } from './tipler';
 
 const GUN_MS = 86_400_000;
 const TR_FARK_MS = 3 * 3_600_000; // Türkiye yıl boyunca UTC+3.
@@ -85,6 +85,16 @@ export function kiralanabilir(bos: number[], enAz: number): number[] {
     while (kume.has(son + 1)) son += 1;
     return son - bas + 1 >= enAz;
   });
+}
+
+/** Tesisin en yakın kiralanabilir saati; enErken: en az bu kadar saat sonrası. */
+export async function enYakinBos(t: Tesis, dolu: (gun: Gun) => DoluSaatler | Promise<DoluSaatler>, ms: number, enErken: number): Promise<EnYakin> {
+  for (const gun of gunListesi(ms)) {
+    const saatler = await dolu(gun);
+    const bos = t.kortlar.flatMap((k) => kiralanabilir(bosSaatler(t, k.id, gun, saatler, enErken > 0 ? ms + enErken * 3_600_000 - 1 : ms), t.enAzSure));
+    if (bos.length > 0) return { gun, saat: Math.min(...bos) };
+  }
+  return null;
 }
 
 export const ZEMIN_ADI = { toprak: 'Toprak', sert: 'Sert zemin', cim: 'Çim' } as const;

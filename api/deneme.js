@@ -1,11 +1,13 @@
 // Yayındaki API'yi uçtan uca dener ve oluşturduğu her şeyi kaldırır. Railway'de servisin Console sekmesinden çalıştırılır.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 
 import { MongoClient } from 'mongodb';
 
 import { ayarOku } from './ayar.js';
 import { depo } from './depo.js';
-import { kodOzeti } from './kimlik.js';
+import { jetonOzeti, kodOzeti } from './kimlik.js';
+import { tesisIslemleri } from './tesis.js';
 import { geriYukle, gunlukYedek } from './yedek.js';
 
 const ayar = ayarOku();
@@ -58,6 +60,61 @@ adim('durum ve yetki');
     await temizle();
   }
   adim('kod, kayıt, oturum, çıkış ve hesap silme');
+}
+
+// Tesis ve rezervasyon: kişiler ve oturumlar doğrudan yazılır, tesis iş bitince kaldırılır.
+{
+  const [sahip, oyuncu, diger] = ['5000000006', '5000000007', '5000000008'].map((telefon, i) => ({ telefon, ad: ['Deneme Sahip', 'Deneme Oyuncu', 'Deneme Diğer'][i], jeton: randomBytes(32).toString('base64url') }));
+  const db = istemci.db(ayar.veritabani);
+  const no = { $in: [sahip.telefon, oyuncu.telefon, diger.telefon] };
+  const c = { tesisler: db.collection('tesis'), rezervasyonlar: db.collection('rezervasyon'), kapatmalar: db.collection('kapatma'), kilitler: db.collection('kilit') };
+  const temizle = async () => {
+    for (const { _id } of await c.tesisler.find({ 'yetkili.telefon': no }).toArray()) {
+      await Promise.all([c.rezervasyonlar.deleteMany({ tesisId: _id }), c.kapatmalar.deleteMany({ tesisId: _id }), c.kilitler.deleteOne({ _id })]);
+      await c.tesisler.deleteOne({ _id });
+    }
+    await Promise.all([db.collection('kisi').deleteMany({ telefon: no }), db.collection('oturum').deleteMany({ telefon: no })]);
+  };
+  const islem = async (k, ad, ...args) => { const y = await iste('POST', '/islem', { ad, args }, `Bearer ${k.jeton}`); return { kod: y.kod, ...y.veri }; };
+  await temizle();
+  try {
+    for (const k of [sahip, oyuncu, diger]) {
+      await db.collection('kisi').insertOne({ _id: `deneme-${k.telefon}`, telefon: k.telefon, ad: k.ad, kayit: new Date() });
+      await db.collection('oturum').insertOne({ _id: jetonOzeti(k.jeton), telefon: k.telefon, tur: 'oturum', bitis: new Date(Date.now() + 600_000) });
+    }
+    const gun = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const ekle = await islem(sahip, 'panel.tesisEkle', {
+      ad: 'Deneme Tesisi', semt: 'Deneme', sehir: 'Bayburt', adres: 'Deneme Sokak No: 1', nokta: { enlem: 40.25, boylam: 40.22 }, acilis: 8, kapanis: 22, aksam: 18, onay: 'onayli',
+      kortlar: [{ id: 'k1', ad: 'Kort 1', zemin: 'toprak', kapali: false, gunduzFiyat: 500, aksamFiyat: 700 }],
+    });
+    assert.equal(ekle.kod, 200, JSON.stringify(ekle));
+    const id = ekle.sonuc;
+    assert.equal((await iste('GET', '/ben', undefined, `Bearer ${sahip.jeton}`)).veri.tesisId, id);
+    assert.equal((await islem(oyuncu, 'tesis.tesis', id)).sonuc, null, 'onaysız tesis görünmemeli');
+    assert.equal((await islem(sahip, 'yonetim.onayla', id)).kod, 403);
+    // Yayımlama, canlıdaki yönetici ayarına dokunmadan aynı işlem koduyla yapılır.
+    await tesisIslemleri({ ...c, yoneticiler: [sahip.telefon] }).islem(sahip, 'yonetim.onayla', [id]);
+    assert.equal((await islem(oyuncu, 'tesis.tesisler', 0, 'Bayburt')).sonuc.length, 1);
+    adim('tesis kaydı, onay ve listeleme');
+    const secim = { tesisId: id, kortId: 'k1', gun, saat: 10, sure: 1 };
+    const ayni = await Promise.all([oyuncu, diger, oyuncu, diger, oyuncu, diger].map((k) => islem(k, 'rezervasyon.olustur', secim)));
+    assert.deepEqual(ayni.map((x) => x.kod).sort(), [200, 409, 409, 409, 409, 409], 'aynı saat bir kez verilmeli');
+    adim('aynı saate aynı anda altı istek');
+    const r = ayni.find((x) => x.kod === 200).sonuc;
+    const alan = r.telefon === oyuncu.telefon ? oyuncu : diger;
+    assert.equal((await islem(sahip, 'panel.talepler', id)).sonuc.length, 1);
+    assert.equal((await islem(alan, 'panel.talepler', id)).kod, 403);
+    assert.equal((await islem(sahip, 'panel.yanitla', id, r.id, 'onayli')).kod, 200);
+    assert.equal((await islem(alan, 'rezervasyon.getir', r.id)).sonuc.kayit, 'onayli');
+    assert.equal((await islem(alan, 'rezervasyon.iptal', r.id)).kod, 200);
+    assert.deepEqual((await islem(alan, 'tesis.doluSaatler', id, gun)).sonuc, {});
+    assert.equal((await iste('DELETE', '/ben', undefined, `Bearer ${sahip.jeton}`)).kod, 409);
+    assert.equal((await iste('DELETE', '/ben', undefined, `Bearer ${alan.jeton}`)).kod, 200);
+    assert.equal(await c.rezervasyonlar.countDocuments({ telefon: alan.telefon }), 0);
+    adim('talep, onay, iptal, yetki ve hesap silme');
+  } finally {
+    await temizle();
+  }
 }
 
 for (const dosyaTuru of ['image/jpeg', 'video/mp4']) {

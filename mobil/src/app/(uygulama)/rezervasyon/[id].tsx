@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { sunucuda } from '@/sunucu/kimlik';
 import { geriGit } from '@/tasarim/geri';
 import { AntrenorNotuKutusu } from '@/ders/NotKutusu';
 import { dersDustu, dersNotu } from '@/ders/kurallar';
@@ -175,7 +176,7 @@ function Ayrinti({ r, not, mac, davet, sirali, tazele, geri }: { r: Rezervasyon;
       {mac && <View style={{ marginTop: 12 }}><MacSatiri m={mac} simdi={simdi} /></View>}
       {durum === 'onayli' && !r.ders && !mac && !macBaslatilabilir(r, simdi) && <Text style={s.kural}>Rezervasyon saatiniz geldiğinde bu sayfadan maç başlatabilir ve skoru canlı olarak takip edebilirsiniz.</Text>}
       <Hata metin={hataMetni} />
-      {talep && <GelistirmeNotu metin="Geliştirme sürümü: yanıt için Hesabım bölümünden tesis yetkilisinin hesabına geçiniz" />}
+      {talep && !sunucuda(r.id) && <GelistirmeNotu metin="Geliştirme sürümü: yanıt için Hesabım bölümünden tesis yetkilisinin hesabına geçiniz" />}
     </Adim>
   );
 }
