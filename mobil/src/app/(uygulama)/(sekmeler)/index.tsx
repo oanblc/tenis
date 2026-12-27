@@ -25,7 +25,7 @@ export default function Tesisler() {
   const klavye = useKlavye();
   const simdi = useSimdi();
   const [arama, setArama] = useState('');
-  const { hazir, il, nokta, konumuKullan } = useKonum();
+  const { hazir, il, nokta, araniyor: acilista, konumuKullan } = useKonum();
   const [araniyor, setAraniyor] = useState(false);
   const { veri, hata, yenile } = useVeri(`tesisler:${il}`, async () => (il ? tesisServisi.tesisler(0, il) : []));
   const { kullanici } = useOturum();
@@ -85,7 +85,7 @@ export default function Tesisler() {
         </View>
       }
       ListEmptyComponent={
-        !hazir ? (
+        !hazir || (acilista && !il) ? (
           <Durum />
         ) : !il ? (
           <Grup>
@@ -114,7 +114,7 @@ function TesisKarti({ ornek, tesis, enYakin, simdi, km }: { /** Gerçek tesisler
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${tesis.ad}, ${yer}, ilk uygun saat ${bos}, başlangıç ücreti saatlik ${enAz}`}
+      accessibilityLabel={`${tesis.ad}, ${yer.replace('\n', ', ')}, ilk uygun saat ${bos}, başlangıç ücreti saatlik ${enAz}`}
       onPress={() => router.push({ pathname: '/tesis/[id]', params: { id: tesis.id } })}
       style={({ pressed }) => [s.kart, pressed && s.basili]}>
       <View style={s.resim}>
