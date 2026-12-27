@@ -3,8 +3,7 @@ import { useState } from 'react';
 
 import { useOturum } from '@/giris/oturum';
 import { EN_UZUN_TANITIM, SEVIYELER, UYARI_GUN, VAKITLER, kisaAd, profilHatasi, profilIli, type OyuncuProfili, type ProfilBilgisi } from '@/rakip/kurallar';
-import { IlSecAlani } from '@/konum/YerSecimi';
-import { ilceleri } from '@/konum/ilceler';
+import { IlIlcelerAlani } from '@/konum/YerSecimi';
 import { ayniIl } from '@/konum/iller';
 import { useKonum } from '@/konum/Konum';
 import { useIslem } from '@/rezervasyon/islem';
@@ -31,9 +30,6 @@ export default function OyuncuProfiliEkrani() {
   );
 }
 
-/** İlçesi bundan çok olan illerde önce tesis bulunan ve seçili ilçeler gösterilir. */
-const EN_COK_ILCE = 20;
-
 const degistir = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
 function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehir: string; semt: string }[] }) {
@@ -43,19 +39,15 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
   /** Rakip bulma sayfasından gelindiğinde kayıttan sonra oyuncu listesi açılır. */
   const { rakip } = useLocalSearchParams<{ rakip?: string }>();
   const [p, setP] = useState<Omit<ProfilBilgisi, 'seviye'> & { seviye: ProfilBilgisi['seviye'] | 0 }>(
-    profil ? { seviye: profil.seviye, sehir: profilIli(profil), semtler: profil.semtler, vakitler: profil.vakitler, tanitim: profil.tanitim, gorunur: profil.gorunur } : { seviye: 0, sehir: konum.il ?? '', semtler: [], vakitler: [], tanitim: '', gorunur: true });
+    profil ? { seviye: profil.seviye, sehir: profilIli(profil), semtler: profil.semtler, vakitler: profil.vakitler, tanitim: profil.tanitim, gorunur: profil.gorunur } : { seviye: 0, semtler: [], vakitler: [], tanitim: '', gorunur: true });
   const [onay, setOnay] = useState(profil !== null);
   useDegisti(p);
   const degis = (yeni: Partial<typeof p>) => setP((x) => ({ ...x, ...yeni }));
-  const sehir = p.sehir ?? '';
+  /** İl seçilmediyse bulunulan il gelir; konum sonradan belirlenirse alan kendiliğinden dolar. */
+  const sehir = p.sehir ?? konum.il ?? '';
   const ilDegis = (yeni: string) => degis({ sehir: yeni, ...(ayniIl(yeni, sehir) ? {} : { semtler: [] }) });
   const kayitliSemtler = profil && ayniIl(profilIli(profil), sehir) ? profil.semtler : [];
-  const sirali = (l: string[]) => [...new Set(l)].sort((a, b) => a.localeCompare(b, 'tr'));
   const tesisli = yerler.filter((x) => ayniIl(x.sehir, sehir)).map((x) => x.semt);
-  const hepsi = sirali([...ilceleri(sehir), ...tesisli, ...kayitliSemtler]);
-  const [tumu, setTumu] = useState(false);
-  const kisa = !tumu && hepsi.length > EN_COK_ILCE;
-  const ilceler = kisa ? sirali([...tesisli, ...p.semtler]) : hepsi;
   const { bekliyor, hata, calistir } = useIslem();
   const simdi = useSimdi();
   const kapali = profil?.yonetim?.tur === 'kapali';
@@ -63,7 +55,7 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
   const { veri: engelliler, tazele } = useVeri(`engelliler:${telefon}`, () => rakipServisi.engelliler(telefon));
   const engel = useIslem();
   if (!kullanici) return null;
-  const bilgi = p as ProfilBilgisi;
+  const bilgi = { ...p, sehir } as ProfilBilgisi;
   const eksik = profilHatasi(bilgi);
   const kaydet = () =>
     calistir(
@@ -92,12 +84,7 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
         <SecimListesi secenekler={SEVIYELER} secili={p.seviye} sec={(seviye) => degis({ seviye })} />
       </Bolum>
       <Bolum ad="Oynayabileceğiniz yerler">
-        <IlSecAlani il={sehir} degis={ilDegis} />
-        <Cipler
-          secenekler={[...ilceler.map((x) => ({ deger: x, ad: x })), ...(kisa ? [{ deger: '', ad: `Tüm ilçeler (${hepsi.length})` }] : [])]}
-          secili={p.semtler}
-          sec={(x) => (x ? degis({ semtler: degistir(p.semtler, x) }) : setTumu(true))}
-        />
+        <IlIlcelerAlani il={sehir} ilceler={p.semtler} tesisli={tesisli} ek={[...tesisli, ...kayitliSemtler]} ilDegis={ilDegis} ilceDegis={(x) => degis({ sehir, semtler: degistir(p.semtler, x) })} />
       </Bolum>
       <Bolum ad="Uygun olduğunuz zamanlar">
         <Cipler ikili secenekler={VAKITLER} secili={p.vakitler} sec={(x) => degis({ vakitler: degistir(p.vakitler, x) })} />

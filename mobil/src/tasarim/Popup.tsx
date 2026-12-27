@@ -41,7 +41,7 @@ export function PopupYuvasi() {
 }
 
 /** 0'dan 1'e ilerler; hareketi azalt seçeneği açıkken yalnızca belirir. */
-function useGecis() {
+export function useGecis() {
   const [d] = useState(() => new Animated.Value(0));
   const [sade, setSade] = useState(false);
   useEffect(() => {
