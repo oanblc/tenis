@@ -24,7 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 .giris{min-height:100vh;display:grid;place-items:center;padding:20px}
 .giris form{width:min(100%,400px);display:grid;gap:18px;padding:32px;border-radius:32px;background:var(--kart)}
-.giris img{height:26px;justify-self:start}
+.giris img{height:104px;justify-self:start}
 .giris p{color:var(--soluk)}
 .telefon-alan{display:flex;align-items:center;border:1px solid var(--pasif);border-radius:16px;padding-left:16px}
 .telefon-alan:focus-within{outline:3px solid var(--murekkep);outline-offset:2px}
@@ -32,7 +32,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 .duzen{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .yan{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:26px 16px 20px;background:var(--kart)}
-.yan img{height:22px;align-self:flex-start;margin:0 12px 24px}
+.yan img{align-self:flex-start;margin:0 12px 24px}.yan .dik{height:84px}.yan .yatay{height:22px;display:none}
 .yan nav{display:grid;gap:4px}
 .yan nav a{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 14px;border-radius:22px;text-decoration:none}
 .yan nav a:hover{background:var(--zemin)}
@@ -100,7 +100,7 @@ dialog p{color:var(--soluk)}
 @media(max-width:1000px){.sayilar{grid-template-columns:repeat(2,minmax(0,1fr))}.ikili{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){
 .duzen{display:block}.yan{position:static;height:auto;padding:16px 16px 8px;display:grid;grid-template-columns:1fr auto;align-items:center}
-.yan img{margin:0 0 0 4px}.yan nav{grid-row:2;grid-column:1/-1;display:flex;overflow-x:auto}.yan nav a{gap:8px;white-space:nowrap}
+.yan img{margin:0 0 0 4px}.yan .dik{display:none}.yan .yatay{display:block}.yan nav{grid-row:2;grid-column:1/-1;display:flex;overflow-x:auto}.yan nav a{gap:8px;white-space:nowrap}
 .kimlik{margin:0}.kimlik span{display:none}main{padding-top:20px}.sayilar{gap:10px}.sayi{padding:14px 16px}.sayi b{font-size:25px}.suzgec .alan{flex:1 1 140px}
 .gizli-dar{display:none}}
 .eksen{position:absolute;font-size:12px;color:var(--soluk);line-height:18px;white-space:nowrap}

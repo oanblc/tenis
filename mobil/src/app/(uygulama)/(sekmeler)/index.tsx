@@ -118,7 +118,7 @@ function TesisKarti({ ornek, tesis, enYakin, simdi, km }: { /** Gerçek tesisler
       onPress={() => router.push({ pathname: '/tesis/[id]', params: { id: tesis.id } })}
       style={({ pressed }) => [s.kart, pressed && s.basili]}>
       <View style={s.resim}>
-        <Kort zemin={tesis.kortlar[0].zemin} />
+        <Kort zemin={tesis.kortlar.map((k) => k.zemin)} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.ad}>{tesis.ad}</Text>

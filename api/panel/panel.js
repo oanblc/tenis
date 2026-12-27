@@ -61,18 +61,32 @@ async function calistir(dugme, hata, is) {
   } finally { dugme.disabled = false; }
 }
 
+/** Yazılırken "5xx xxx xx xx" biçimini uygular; imleç yazılan rakamın yanında kalır. */
+const telefonSade = (m) => m.replace(/\D/g, '').replace(/^(90|0)+/, '').slice(0, 10);
+const telefonBicimle = (no) => [no.slice(0, 3), no.slice(3, 6), no.slice(6, 8), no.slice(8)].filter(Boolean).join(' ');
+function maskele(alan, sade, bicimle) {
+  alan.addEventListener('input', () => {
+    const once = sade(alan.value.slice(0, alan.selectionStart)).length;
+    alan.value = bicimle(sade(alan.value));
+    let yer = 0;
+    for (let n = 0; n < once && yer < alan.value.length; yer++) if (/\d/.test(alan.value[yer])) n++;
+    alan.setSelectionRange(yer, yer);
+  });
+  return alan;
+}
+
 /* Giriş */
 function girisEkrani(mesaj = '') {
   document.title = 'Yönetim paneli | Federico Sports';
   let no = '';
   const hata = h('p', { class: 'hata', role: 'alert' }, mesaj);
   const goster = (...c) => kok.replaceChildren(h('div', { class: 'giris' }, ...c));
-  const form = (gonder, ...c) => h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); gonder(e.submitter ?? e.target.querySelector('button')); } }, h('img', { src: 'federico-sports-yatay.svg', alt: 'Federico Sports' }), ...c);
+  const form = (gonder, ...c) => h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); gonder(e.submitter ?? e.target.querySelector('button')); } }, h('img', { src: 'logo-sports-altta.svg', alt: 'Federico Sports' }), ...c);
 
   const numara = () => {
-    const alan = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', placeholder: '5xx xxx xx xx', id: 'no' });
+    const alan = maskele(h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', placeholder: '5xx xxx xx xx', id: 'no', value: telefonBicimle(no) }), telefonSade, telefonBicimle);
     goster(form((d) => calistir(d, hata, async () => {
-      no = alan.value.replace(/\D/g, '').replace(/^(90|0)/, '');
+      no = telefonSade(alan.value);
       if (!/^5\d{9}$/.test(no)) throw new Error('Lütfen 5 ile başlayan 10 haneli cep telefonu numaranızı giriniz.');
       await iste('POST', 'kod', { telefon: no });
       hata.textContent = '';
@@ -83,7 +97,7 @@ function girisEkrani(mesaj = '') {
     alan.focus();
   };
   const kod = () => {
-    const alan = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, id: 'kod' });
+    const alan = maskele(h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', id: 'kod' }), (m) => m.replace(/\D/g, '').slice(0, 6), (m) => m);
     goster(form((d) => calistir(d, hata, async () => {
       if (!/^\d{6}$/.test(alan.value)) throw new Error('Lütfen 6 haneli doğrulama kodunu giriniz.');
       const y = await iste('POST', 'giris', { telefon: no, kod: alan.value });
@@ -105,7 +119,7 @@ function cerceve(ad) {
   menu = h('nav', { 'aria-label': 'Yönetim' }, SAYFALAR.map(([id, isim]) => h('a', { href: `#${id}` }, isim, id === 'tesisler' && rozet)));
   ana = h('main', { tabindex: -1 });
   const cik = h('button', { class: 'dugme ikincil', onclick: async () => { await iste('POST', 'cikis', {}).catch(() => {}); girisEkrani(); } }, 'Çıkış');
-  kok.replaceChildren(h('div', { class: 'duzen' }, h('div', { class: 'yan' }, h('img', { src: 'federico-sports-yatay.svg', alt: 'Federico Sports' }), menu, h('div', { class: 'kimlik' }, h('span', {}, ad), cik)), ana));
+  kok.replaceChildren(h('div', { class: 'duzen' }, h('div', { class: 'yan' }, h('img', { class: 'dik', src: 'logo-sports-altta.svg', alt: 'Federico Sports' }), h('img', { class: 'yatay', src: 'federico-sports-yatay.svg', alt: 'Federico Sports' }), menu, h('div', { class: 'kimlik' }, h('span', {}, ad), cik)), ana));
   git();
 }
 async function rozetYaz(n) {
