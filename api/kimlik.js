@@ -120,8 +120,8 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, yoneticil
     },
     /** Açık oturumun sahibi. */
     async kisi(jeton) {
-      const { telefon, ad } = (await oturum(jeton)).kisi;
-      return { telefon, ad };
+      const { o, kisi: { telefon, ad } } = await oturum(jeton);
+      return { telefon, ad, oturum: o._id };
     },
     async adDegistir(jeton, yazilan) {
       const { kisi } = await oturum(jeton);

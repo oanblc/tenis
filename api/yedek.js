@@ -12,7 +12,7 @@ import { BSON } from 'mongodb';
 const { EJSON } = BSON;
 const ON = 'gunluk/';
 /** Geri yüklenince kapatılmış oturumlar yeniden açılmasın, eski kilitler işlem bekletmesin diye yedeğe girmez. */
-const HARIC = ['kod', 'oturum', 'kilit'];
+const HARIC = ['kod', 'oturum', 'kilit', 'cihaz'];
 export const SAKLAMA_GUN = 30;
 const gun = (ms) => new Date(ms).toISOString().slice(0, 10);
 const anahtar = (g) => `${ON}${g}.jsonl.gz`;

@@ -5,6 +5,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 
+import { bildirimSayfasiniAc } from '@/bildirim/ac';
+import { hedefi } from '@/bildirim/kurallar';
+import { bildirimleriDinle, telefonuKaydet, type AcilacakBildirim } from '@/bildirim/telefon';
 import { OturumSaglayici, useOturum } from '@/giris/oturum';
 import { izinleriAktar } from '@/izin/cihaz';
 import { KonumSaglayici } from '@/konum/Konum';
@@ -45,8 +48,21 @@ function Yollar() {
 
   // Aktarılamazsa bir sonraki açılışta yeniden denenir.
   useEffect(() => {
-    if (kullanici) izinleriAktar(kullanici.telefon).catch(() => {});
+    if (kullanici) izinleriAktar(kullanici.telefon).then(() => telefonuKaydet(kullanici.telefon)).catch(() => {});
   }, [kullanici?.telefon]);
+
+  // Dokunulan bildirim, ait olduğu görünümde açılır.
+  const [dokunulan, setDokunulan] = useState<AcilacakBildirim | null>(null);
+  useEffect(() => bildirimleriDinle(setDokunulan), []);
+  useEffect(() => {
+    if (!hazir || !kullanici || !dokunulan) return;
+    const istenen = dokunulan.hedef.startsWith('t_') ? 'tesis' : 'oyuncu';
+    if (hedefi(kullanici, istenen) === dokunulan.hedef) {
+      if (gorunum !== istenen) return void gorunumSec(istenen);
+      bildirimSayfasiniAc(dokunulan.yol);
+    }
+    setDokunulan(null);
+  }, [hazir, kullanici, gorunum, dokunulan]);
 
   // Maç bağlantısı giriş yapılmadan veya başka bir görünümdeyken de açılabilir.
   const [baglanti, setBaglanti] = useState(() => ({ url: Linking.getLinkingURL() }));

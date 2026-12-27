@@ -152,6 +152,8 @@ export const sonucAdi = (s: SonucDurumu, rakibi: boolean, onaylayanAd?: string |
 
 /** Kişiye gösterilen maç; başkalarının numarası bulunmaz. Kod ve katılanlar yalnızca maçı başlatana gider. */
 export type MacGorunumu = Pick<Mac, 'id' | 'format' | 'ilkServis' | 'sayilar' | 'bitirildi' | 'acildi' | 'sonuc' | 'yer' | 'sureSonu' | 'basladi'> & {
+  /** Görüntüleyen kişi maçın oyuncusu mu; değilse maçı yalnızca izler. */
+  oyuncu: boolean;
   /** Görüntüleyen kişi rakip olarak belirlenmiş mi. */
   rakibi: boolean;
   rakipBelirli: boolean;

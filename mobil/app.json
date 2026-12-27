@@ -55,6 +55,14 @@
           "locationAlwaysAndWhenInUsePermission": false
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/bildirim.png",
+          "color": "#D6F230",
+          "defaultChannel": "genel"
+        }
+      ],
       "expo-sharing",
       "expo-asset",
       "expo-video"

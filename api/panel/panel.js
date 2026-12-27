@@ -112,21 +112,24 @@ function girisEkrani(mesaj = '') {
 }
 
 /* Çerçeve */
-const SAYFALAR = [['ozet', 'Genel bakış'], ['tesisler', 'Tesisler'], ['kullanicilar', 'Kullanıcılar'], ['rezervasyonlar', 'Rezervasyonlar'], ['raporlar', 'Raporlar'], ['kayitlar', 'İşlem kayıtları']];
-let ana, menu, rozet;
+const SAYFALAR = [['ozet', 'Genel bakış'], ['tesisler', 'Tesisler'], ['kullanicilar', 'Kullanıcılar'], ['sikayetler', 'Şikâyetler'], ['rezervasyonlar', 'Rezervasyonlar'], ['raporlar', 'Raporlar'], ['kayitlar', 'İşlem kayıtları']];
+let ana, menu, rozetler;
 function cerceve(ad) {
-  rozet = h('span', { class: 'rozet', hidden: true });
-  menu = h('nav', { 'aria-label': 'Yönetim' }, SAYFALAR.map(([id, isim]) => h('a', { href: `#${id}` }, isim, id === 'tesisler' && rozet)));
+  rozetler = { tesisler: h('span', { class: 'rozet', hidden: true }), sikayetler: h('span', { class: 'rozet', hidden: true }) };
+  menu = h('nav', { 'aria-label': 'Yönetim' }, SAYFALAR.map(([id, isim]) => h('a', { href: `#${id}` }, isim, rozetler[id])));
   ana = h('main', { tabindex: -1 });
   const cik = h('button', { class: 'dugme ikincil', onclick: async () => { await iste('POST', 'cikis', {}).catch(() => {}); girisEkrani(); } }, 'Çıkış');
   kok.replaceChildren(h('div', { class: 'duzen' }, h('div', { class: 'yan' }, h('img', { class: 'dik', src: 'logo-sports-altta.svg', alt: 'Federico Sports' }), h('img', { class: 'yatay', src: 'federico-sports-yatay.svg', alt: 'Federico Sports' }), menu, h('div', { class: 'kimlik' }, h('span', {}, ad), cik)), ana));
   git();
 }
-async function rozetYaz(n) {
-  n ??= await islem('bekleyen').catch(() => 0);
-  rozet.textContent = n;
-  rozet.hidden = !n;
-  rozet.setAttribute('aria-label', `${n} tesis inceleme bekliyor`);
+async function rozetYaz() {
+  const sayim = await islem('bekleyen').catch(() => ({}));
+  for (const [ad, rozet] of Object.entries(rozetler)) {
+    const n = sayim[ad] ?? 0;
+    rozet.textContent = n;
+    rozet.hidden = !n;
+    rozet.setAttribute('aria-label', `${n} ${ad === 'tesisler' ? 'tesis' : 'şikâyet'} inceleme bekliyor`);
+  }
 }
 
 let sira = 0;
@@ -145,7 +148,7 @@ async function git() {
     ana.replaceChildren(...icerik.filter(Boolean));
     scrollTo(0, 0);
     ana.focus({ preventScroll: true });
-    if (sayfa !== 'ozet') rozetYaz();
+    rozetYaz();
   } catch (e) {
     if (bu !== sira) return;
     if (e instanceof OturumBitti) girisEkrani(e.message);
@@ -196,13 +199,13 @@ function cubuklar(veri, { ad, deger, alt, aciklama }) {
 }
 
 /** Açıklama istenen ya da onay gereken işlemler için pencere. */
-function pencere({ ad, metin, alan, dugme, tehlike, yap }) {
+function pencere({ ad, metin, alan, enAz = 5, dugme, tehlike, yap }) {
   const hata = h('p', { class: 'hata', role: 'alert' });
   const giris = alan && h('textarea', { maxlength: 300, required: true });
   const d = h('dialog', { onclose: () => d.remove() }, h('form', { method: 'dialog', novalidate: true, onsubmit: (e) => {
     e.preventDefault();
     calistir(e.target.querySelector('.asil'), hata, async () => {
-      if (alan && giris.value.trim().length < 5) throw new Error('Lütfen tesis yetkilisine iletilecek açıklamayı yazınız.');
+      if (alan && giris.value.trim().length < enAz) throw new Error(`Açıklama en az ${enAz} karakter olmalıdır.`);
       bildir(await yap(giris?.value.trim()));
       d.close();
       git();
@@ -223,7 +226,6 @@ const tesisYolu = (t) => `tesisler/${t.id}`;
 const EKRANLAR = {
   async ozet() {
     const o = await islem('ozet');
-    rozetYaz(o.bekleyen);
     return [
       baslik('Genel bakış'),
       h('div', { class: 'sayilar' },
@@ -268,6 +270,18 @@ const EKRANLAR = {
     await getir();
     const alan = h('input', { type: 'search', placeholder: 'Ad, soyad veya telefon numarası', oninput: () => { clearTimeout(bekle); bekle = setTimeout(() => { ara = alan.value; guvenli(getir); }, 300); } });
     return [baslik('Kullanıcılar'), h('label', { class: 'alan' }, 'Arama', alan), liste];
+  },
+
+  async sikayetler(id) {
+    if (id) return sikayetSayfasi(id);
+    const hepsi = await islem('sikayetler');
+    const sutunlar = [['Şikâyet edilen', (x) => h('a', { href: `#sikayetler/${x.id}` }, x.edilen)], ['Neden', (x) => NEDEN[x.neden]], ['Şikâyet eden', (x) => x.sikayetci, 'gizli-dar'], ['Tarih', (x) => zaman(x.zaman)]];
+    const yol = (x) => `sikayetler/${x.id}`;
+    return [
+      baslik('Şikâyetler'),
+      kart('İnceleme bekleyenler', tablo(sutunlar, hepsi.filter((x) => !x.karar), 'İnceleme bekleyen şikâyet bulunmamaktadır.', yol)),
+      kart('Sonuçlananlar', tablo([...sutunlar, ['Karar', (x) => etiket(KARAR[x.karar.tur])]], hepsi.filter((x) => x.karar), 'Sonuçlanan şikâyet bulunmamaktadır.', yol)),
+    ];
   },
 
   async rezervasyonlar() {
@@ -374,6 +388,33 @@ async function tesisSayfasi(id) {
         ['Toplam rezervasyon', sayi(t.toplam)], ['Yaklaşan rezervasyon', sayi(t.yaklasan)],
       ]))),
     kart('Kortlar', tablo([['Kort', (k) => k.ad], ['Zemin', (k) => ZEMIN[k.zemin] ?? k.zemin], ['Alan', (k) => (k.kapali ? 'Kapalı' : 'Açık hava')], ['Gündüz ücreti', (k) => tl(k.gunduzFiyat), 'sag'], [`Akşam ücreti (${iki(t.aksam)}:00 sonrası)`, (k) => tl(k.aksamFiyat), 'sag']], t.kortlar, 'Kort eklenmemiştir.')),
+  ];
+}
+
+const NEDEN = { davranis: 'Rahatsız edici davranış', gelmedi: 'Maça gelmedi', profil: 'Yanıltıcı profil', icerik: 'Uygunsuz içerik', diger: 'Diğer neden' };
+const KARAR = { gecersiz: ['İhlal bulunmadı', 'bilgi'], uyari: ['Oyuncu uyarıldı', 'bekle'], kapat: ['Profil kapatıldı', 'kotu'] };
+async function sikayetSayfasi(id) {
+  const x = await islem('sikayet', id);
+  const karar = (tur, ad, metin, tehlike) => () => pencere({
+    ad, metin, dugme: ad, tehlike, ...(tur !== 'gecersiz' && { alan: 'Oyuncuya iletilecek açıklama', enAz: 10 }),
+    yap: async (m) => { await islem('sikayetSonuclandir', id, tur, m ?? ''); return 'Şikâyet sonuçlandırıldı.'; },
+  });
+  const ac = () => pencere({ ad: 'Profili aç', metin: `${x.edilen} yeniden oyuncu listesinde görünür ve maç teklifi gönderebilir.`, dugme: 'Profili aç', yap: async () => { await islem('profilAc', id); return 'Oyuncu profili yeniden açıldı.'; } });
+  return [
+    h('a', { class: 'geri', href: '#sikayetler' }, '← Şikâyetler'),
+    baslik(x.edilen, ...(x.karar ? [x.profil === 'kapali' && h('button', { class: 'dugme', onclick: ac }, 'Profili aç')] : [
+      h('button', { class: 'dugme ikincil', onclick: karar('gecersiz', 'İhlal bulunmadı', 'Şikâyet kapatılır ve şikâyet edilen oyuncuya bildirim gönderilmez.') }, 'İhlal bulunmadı'),
+      x.profil === 'acik' && h('button', { class: 'dugme ikincil', onclick: karar('uyari', 'Oyuncuyu uyar', 'Açıklamanız oyuncunun profil sayfasında gösterilir.') }, 'Oyuncuyu uyar'),
+      x.profil !== 'yok' && h('button', { class: 'dugme tehlike', onclick: karar('kapat', 'Profili kapat', 'Oyuncu listeden çıkar, maç teklifi gönderemez ve alamaz.', true) }, 'Profili kapat'),
+    ])),
+    x.karar && h('p', { class: 'uyari' }, `${KARAR[x.karar.tur][0]}, ${zaman(x.karar.zaman)}${x.karar.aciklama ? `: ${x.karar.aciklama}` : ''}`),
+    h('div', { class: 'ikili' },
+      kart('Şikâyet', bilgiler([['Neden', NEDEN[x.neden]], ['Açıklama', x.aciklama || 'Belirtilmemiş'], ['Şikâyet eden', x.sikayetci], ['Tarih', zaman(x.zaman)]])),
+      kart('Şikâyet edilen oyuncu', bilgiler([
+        ['Tanıtım yazısı', x.tanitim || 'Belirtilmemiş'], ['Teklif notları', x.notlar.length ? x.notlar.map((n) => h('div', {}, n)) : 'Yok'],
+        ['Son ortak maç', x.sonMac ? `${x.sonMac.tesisAd}, ${gunAdi(x.sonMac.gun)} ${iki(x.sonMac.saat)}:00` : 'Yok'], ['Diğer şikâyetler', `${x.gecmis.sikayet} şikâyet, ${x.gecmis.uyari} uyarı`],
+        ['Profil', { acik: 'Açık', kapali: 'Kapalı', yok: 'Hesap silinmiş' }[x.profil]],
+      ]))),
   ];
 }
 

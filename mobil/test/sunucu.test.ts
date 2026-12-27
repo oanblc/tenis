@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { sahteKoleksiyon } from '../../api/sahteKoleksiyon.js';
+import { sahteKoleksiyon, sahteSosyal } from '../../api/sahteKoleksiyon.js';
 import { tesisIslemleri } from '../../api/tesis.js';
 import { derle } from '../ortak-derle.mjs';
+import { GirisHatasi } from '../src/giris/servis';
 import { ornekRezervasyon } from '../src/rezervasyon/ornekServis';
 import { birlesikServisler } from '../src/sunucu/birlesik';
 import { sunucuIstemcisi } from '../src/sunucu/istemci';
@@ -24,7 +25,7 @@ const YENI: YeniTesis = {
 async function kur() {
   const an = { ms: Date.parse('2026-12-28T10:00:00+03:00') };
   const simdi = () => an.ms;
-  const api = tesisIslemleri({ tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon(), yoneticiler: [SAHIP.telefon], simdi } as unknown as Parameters<typeof tesisIslemleri>[0]);
+  const api = tesisIslemleri({ tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon(), ...sahteSosyal(), yoneticiler: [SAHIP.telefon], simdi } as unknown as Parameters<typeof tesisIslemleri>[0]);
   const sms: string[] = [];
   function telefon(kisi: typeof SAHIP | null, { ornek = true } = {}) {
     const m = new Map<string, string>();
@@ -34,8 +35,10 @@ async function kur() {
     const istemci = {
       acik: async () => kisi !== null,
       async islem<T>(ad: string, ...args: unknown[]): Promise<T> {
-        if (!durum.bagli) throw new Error('bağlantı yok');
-        return JSON.parse(JSON.stringify(await api.islem(kisi, ad, JSON.parse(JSON.stringify(args)))));
+        if (!durum.bagli) throw new GirisHatasi('baglanti', 'bağlantı yok');
+        const sonuc = JSON.parse(JSON.stringify(await api.islem(kisi, ad, JSON.parse(JSON.stringify(args)))));
+        await api.bekle();
+        return sonuc;
       },
     };
     const s = birlesikServisler(istemci, yerel && { ...yerel, rezervasyon: yerel.oyuncu, tesis: ornekServis(simdi, 0, yerel.doluSaatler, yerel.ayar, yerel.eklenenTesisler) });
@@ -67,15 +70,15 @@ test('rezervasyon iki telefon arasında sunucu üzerinden ilerler, bildirimleri 
   const oyuncu = telefon(OYUNCU);
   const r = await oyuncu.rezervasyon.olustur(OYUNCU, secim(10));
   assert.ok(sunucuda(r.id));
-  assert.ok((await sahip.bildirimListesi(`t_${id}`)).length > 0, 'tesis talebi bildirim olarak görür');
+  assert.ok((await sahip.bildirim.liste(`t_${id}`)).length > 0, 'tesis talebi bildirim olarak görür');
   assert.deepEqual((await sahip.panel.talepler(id)).map((x) => x.id), [r.id]);
   await sahip.panel.yanitla(id, r.id, 'onayli');
-  assert.equal((await oyuncu.bildirimListesi(`o_${OYUNCU.telefon}`)).filter((b) => b.yol === `/rezervasyon/${r.id}`).length, 1);
+  assert.equal((await oyuncu.bildirim.liste(`o_${OYUNCU.telefon}`)).filter((b) => b.yol === `/rezervasyon/${r.id}`).length, 1);
   assert.equal((await oyuncu.rezervasyon.listele(OYUNCU.telefon)).filter((x) => x.id === r.id).length, 1, 'kopya iki kez listelenmez');
   assert.equal((await oyuncu.rezervasyon.cakisanlar(OYUNCU.telefon, secim(10))).length, 1);
   await sahip.panel.iptal(id, r.id);
   assert.equal((await oyuncu.rezervasyon.getir(OYUNCU.telefon, r.id))?.kayit, 'iptal');
-  assert.equal((await oyuncu.bildirimListesi(`o_${OYUNCU.telefon}`)).filter((b) => b.yol === `/rezervasyon/${r.id}`).length, 2);
+  assert.equal((await oyuncu.bildirim.liste(`o_${OYUNCU.telefon}`)).filter((b) => b.yol === `/rezervasyon/${r.id}`).length, 2);
   assert.deepEqual(sms, [], 'sunucudaki rezervasyonun SMS’ini telefon göndermez');
 });
 
@@ -94,9 +97,9 @@ test('bağlantı kesilince eldeki bildirimler gösterilir, rezervasyon listesi h
   const { telefon, secim } = await kur();
   const t = telefon(OYUNCU);
   await t.rezervasyon.olustur(OYUNCU, secim(10));
-  const once = await t.bildirimListesi(`o_${OYUNCU.telefon}`);
+  const once = await t.bildirim.liste(`o_${OYUNCU.telefon}`);
   t.durum.bagli = false;
-  assert.deepEqual(await t.bildirimListesi(`o_${OYUNCU.telefon}`), once);
+  assert.deepEqual(await t.bildirim.liste(`o_${OYUNCU.telefon}`), once);
   await assert.rejects(t.rezervasyon.listele(OYUNCU.telefon));
 });
 

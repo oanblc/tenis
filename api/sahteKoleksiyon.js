@@ -1,10 +1,13 @@
 /** Yalnızca denemelerde: MongoDB koleksiyonunun kullanılan bölümünü bellekte taklit eder. */
 const say = (x) => (x instanceof Date ? x.getTime() : x);
-const al = (k, yol) => yol.split('.').reduce((x, a) => x?.[a], k);
-const KOSUL = { $lt: (x, y) => x < y, $gt: (x, y) => x > y, $gte: (x, y) => x >= y, $lte: (x, y) => x <= y, $in: (x, y) => y.includes(x), $regex: (x, y) => y.test(x) };
+/** Dizideki kayıtların alanı, bütün değerlerin dizisidir. */
+const al = (k, yol) => yol.split('.').reduce((x, a) => (Array.isArray(x) && !/^\d+$/.test(a) ? x.map((y) => y?.[a]) : x?.[a]), k);
+const KOSUL = { $lt: (x, y) => x < y, $gt: (x, y) => x > y, $gte: (x, y) => x >= y, $lte: (x, y) => x <= y, $in: (x, y) => y.includes(x), $regex: (x, y) => y.test(x), $exists: (x, y) => (x !== undefined) === y };
 const uyar = (k, f) => Object.entries(f).every(([a, v]) => {
-  const x = say(al(k, a));
-  return v && Object.getPrototypeOf(v) === Object.prototype ? Object.entries(v).every(([o, y]) => KOSUL[o](x, say(y))) : x === v;
+  if (a === '$or') return v.some((g) => uyar(k, g));
+  const deger = al(k, a);
+  const denk = (kosul) => (Array.isArray(deger) ? deger.some((x) => kosul(say(x))) : kosul(say(deger)));
+  return v && Object.getPrototypeOf(v) === Object.prototype ? Object.entries(v).every(([o, y]) => denk((x) => KOSUL[o](x, say(y)))) : denk((x) => x === v);
 });
 const kopya = (k) => (k ? structuredClone(k) : null);
 
@@ -34,6 +37,7 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
       else if (upsert) ekle({ ...f, ...islem.$set });
       return { matchedCount: k ? 1 : 0, modifiedCount: k ? 1 : 0 };
     },
+    replaceOne: async (f, yeni) => { const k = bul(f)[0]; if (k) { for (const a of Object.keys(k)) if (a !== '_id') delete k[a]; Object.assign(k, kopya(yeni)); } },
     updateMany: async (f, islem) => bul(f).forEach((k) => isle(k, islem)),
     findOneAndUpdate: async (f, islem) => {
       const k = bul(f)[0];
@@ -47,3 +51,8 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
     find: (f) => { const d = bul(f).map(kopya); const imlec = { sort: (s) => { const [[a, yon]] = Object.entries(s); d.sort((x, y) => (say(al(x, a)) < say(al(y, a)) ? -yon : yon)); return imlec; }, skip: (n) => { d.splice(0, n); return imlec; }, limit: (n) => { d.splice(n); return imlec; }, toArray: async () => d, [Symbol.asyncIterator]: () => d.values() }; return imlec; },
   };
 }
+
+/** Maç, teklif, profil ve bildirim koleksiyonlarının boş hâli. */
+export const sahteSosyal = () => ({
+  profiller: sahteKoleksiyon([], ['_id', 'telefon']), ...Object.fromEntries(['maclar', 'teklifler', 'takipler', 'sikayetler', 'bildirimler', 'degerler', 'cihazlar'].map((ad) => [ad, sahteKoleksiyon()])),
+});

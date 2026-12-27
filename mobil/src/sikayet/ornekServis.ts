@@ -22,24 +22,26 @@ type Ic = {
   engelle(telefon: string, no: string): Promise<void>;
   /** Bekleyen teklifleri kapatır; sırayla çalıştırılmaz. */
   teklifleriKapat(no: string): Promise<void>;
+  /** Yönetici olmayan kişide hata verir. */
+  yetki?(telefon: string): void;
 };
 
 const hata = (metin: string) => new RezervasyonHatasi('degistirilemez', metin);
 const gecersiz = (metin: string) => new RezervasyonHatasi('gecersiz', metin);
 const sade = (metin: string) => metin.trim().replace(/\s+/g, ' ');
 
-export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat }: Ic): { oyuncu: SikayetServisi; panel: SikayetPaneli } {
+export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat, yetki = yoneticiDenetle }: Ic): { oyuncu: SikayetServisi; panel: SikayetPaneli } {
   const sikayetler = koleksiyon<Sikayet>(depo, 'sikayet');
   const profiller = koleksiyon<Profil>(depo, 'profil');
   const teklifler = koleksiyon<Teklif>(depo, 'teklif');
   const rezler = koleksiyon<Rezervasyon>(depo, 'rez2');
 
-  const aradakiler = async (a: string, b: string) => (await teklifler.hepsi()).filter((t) => (t.gonderen.no === a && t.alan.no === b) || (t.gonderen.no === b && t.alan.no === a));
+  const aradakiler = async (a: string, b: string) => (await teklifler.hepsi({ no: a })).filter((t) => (t.gonderen.no === a && t.alan.no === b) || (t.gonderen.no === b && t.alan.no === a));
   /** Teklifle veya davetle birlikte yer aldıkları, başlangıç saati geçmiş son kort rezervasyonu; iptal edilen rezervasyon sayılmaz. */
   const sonMac = async (liste: Teklif[], a: string, b: string) => {
     const teklifle = new Set(liste.map((t) => t.rezId));
     const oynanan: Rezervasyon[] = [];
-    for (const r of await rezler.hepsi()) {
+    for (const r of await rezler.hepsi({ kisi: [a, b].filter(Boolean) })) {
       if (r.kayit !== 'onayli' || r.ders || baslangicMs(r.gun, r.saat) > simdi()) continue;
       const oyuncular = [r.telefon, ...(await davetliler(depo)(r.id)).map((k) => k.telefon)];
       if (teklifle.has(r.id) || [a, b].every((telefon) => telefon && oyuncular.includes(telefon))) oynanan.push(r);
@@ -49,7 +51,7 @@ export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat }:
   };
   /** Listede görünen veya daha önce teklif gönderilen oyuncu şikâyet edilebilir. */
   const bul = async (telefon: string, no: string) => {
-    const [ben, p, hepsi] = await Promise.all([profiller.hepsi().then((l) => l.find((x) => x.telefon === telefon)), profiller.oku(no), sikayetler.hepsi()]);
+    const [ben, p, hepsi] = await Promise.all([profiller.hepsi({ kisi: telefon }).then((l) => l.find((x) => x.telefon === telefon)), profiller.oku(no), sikayetler.hepsi({ kisi: telefon })]);
     if (!ben || !p || p.id === ben.id) return null;
     const ortak = await aradakiler(ben.id, no);
     if (!profilAcik(p) && ortak.length === 0) return null;
@@ -81,14 +83,14 @@ export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat }:
     },
     panel: {
       async listele(telefon) {
-        yoneticiDenetle(telefon);
+        yetki(telefon);
         return (await sikayetler.hepsi()).map(ozet).sort((a, b) => b.zaman - a.zaman);
       },
       async getir(telefon, id) {
-        yoneticiDenetle(telefon);
+        yetki(telefon);
         const s = await sikayetler.oku(id);
         if (!s) return null;
-        const [ortak, p, hepsi] = await Promise.all([aradakiler(s.sikayetci.no, s.edilen.no), profiller.oku(s.edilen.no), sikayetler.hepsi()]);
+        const [ortak, p, hepsi] = await Promise.all([aradakiler(s.sikayetci.no, s.edilen.no), profiller.oku(s.edilen.no), sikayetler.hepsi({ no: s.edilen.no })]);
         const diger = hepsi.filter((x) => x.id !== id && x.edilen.no === s.edilen.no);
         return {
           ...ozet(s),
@@ -102,7 +104,7 @@ export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat }:
       },
       sonuclandir: (telefon, id, tur, aciklama) =>
         sirayla(async () => {
-          yoneticiDenetle(telefon);
+          yetki(telefon);
           const s = await sikayetler.oku(id);
           if (!s || s.karar) throw hata('Bu şikâyet daha önce sonuçlandırılmıştır.');
           const metin = tur === 'gecersiz' ? '' : sade(aciklama);
@@ -119,12 +121,12 @@ export function ornekSikayet({ depo, simdi, sirayla, engelle, teklifleriKapat }:
         }),
       profilAc: (telefon, id) =>
         sirayla(async () => {
-          yoneticiDenetle(telefon);
+          yetki(telefon);
           const s = await sikayetler.oku(id);
           const p = s && (await profiller.oku(s.edilen.no));
           if (!p || p.yonetim?.tur !== 'kapali') throw hata('Bu oyuncunun profili kapalı değildir.');
           // Silinen hesaptan kalan kayıtta zaman bilgisi bulunmaz; karar kalkınca numara da silinir.
-          if (p.vakitler.length === 0) await depo.yaz(`profil_${p.id}`, 'null');
+          if (p.vakitler.length === 0) await profiller.sil(p.id);
           else await profiller.yaz({ ...p, yonetim: undefined });
           await sikayetler.yaz({ ...s, acildi: simdi() });
         }),

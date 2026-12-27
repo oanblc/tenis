@@ -95,7 +95,23 @@ export function yonetim({ kisiler, oturumlar, tesisler, rezervasyonlar, kayitlar
         gunler: r.gunler, bekleyenler: hepsi.filter((t) => t.dogrulama.durum === 'bekliyor').map(tesisSatiri),
       };
     },
-    bekleyen: () => tesisler.countDocuments({ 'dogrulama.durum': 'bekliyor' }),
+    bekleyen: async (kisi) => ({ tesisler: await tesisler.countDocuments({ 'dogrulama.durum': 'bekliyor' }), sikayetler: (await tesisIslem(kisi, 'yonetim.sikayetler', [])).filter((s) => !s.karar).length }),
+
+    sikayetler: (kisi) => tesisIslem(kisi, 'yonetim.sikayetler', []),
+    async sikayet(kisi, id) {
+      const s = await tesisIslem(kisi, 'yonetim.sikayet', [id]);
+      if (!s) throw new Hata(404, 'yok');
+      await kaydet(kisi, 'Şikâyet görüntülendi', id);
+      return s;
+    },
+    async sikayetSonuclandir(kisi, id, karar, aciklama) {
+      await tesisIslem(kisi, 'yonetim.sikayetSonuclandir', [id, karar, aciklama]);
+      await kaydet(kisi, { gecersiz: 'Şikâyette ihlal bulunmadı', uyari: 'Oyuncu uyarıldı', kapat: 'Oyuncu profili kapatıldı' }[karar], id, (aciklama ?? '').trim());
+    },
+    async profilAc(kisi, id) {
+      await tesisIslem(kisi, 'yonetim.profilAc', [id]);
+      await kaydet(kisi, 'Oyuncu profili yeniden açıldı', id);
+    },
 
     tesisler: async () => (await tesisler.find({}).sort({ kayit: -1 }).toArray()).map(tesisSatiri),
     async tesis(_, id) {

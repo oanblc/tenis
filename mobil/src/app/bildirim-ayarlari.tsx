@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import { geriGit } from '@/tasarim/geri';
 import { AYARLAR, type Grup } from '@/bildirim/kurallar';
+import { telefonaGonderilir } from '@/bildirim/telefon';
 import { useOturum } from '@/giris/oturum';
 import { islemHatasi } from '@/rezervasyon/islem';
 import { AcKapa, Bolum, KayitSatiri, SatirDugme } from '@/tasarim/form';
@@ -42,7 +43,7 @@ export default function BildirimAyarlari() {
           <Bolum ad="Her zaman gönderilenler" not={gorunum === 'oyuncu' ? 'Planınızı etkileyen bildirimler kapatılamaz.' : 'İşleminizi veya programınızı etkileyen bildirimler kapatılamaz.'}>
             {herZaman.map(({ simge, ad, not }) => <KayitSatiri key={ad} simge={simge} ad={ad} not={not} />)}
           </Bolum>
-          <GelistirmeNotu metin="Geliştirme sürümü: tercihleriniz kaydedilir, telefona bildirim gönderilmez" />
+          {!telefonaGonderilir && <GelistirmeNotu metin="Geliştirme sürümü: tercihleriniz kaydedilir, telefona bildirim gönderilmez" />}
         </>
       )}
     </Adim>

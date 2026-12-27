@@ -1,5 +1,5 @@
 import type { Depo } from '@/giris/sahteServis';
-import type { Koleksiyon } from '@/rezervasyon/koleksiyon';
+import type { Ipucu, Koleksiyon } from '@/rezervasyon/koleksiyon';
 import { RezervasyonHatasi, acik, type Kisi, type Rezervasyon } from '@/rezervasyon/kurallar';
 
 import { EN_COK_DAVETLI, type DavetServisi, type DavetliKayit } from './kurallar';
@@ -16,17 +16,16 @@ export const davetliler = (depo: Depo) => async (rezId: string) => (JSON.parse((
 export function ornekDavet({ depo, simdi, rastgele, sirayla, rezler }: Ic): DavetServisi & { /** Maç teklifini kabul eden rakibi kod istemeden ekler; sırayla çalıştırılmaz. */ rakipEkle(rezId: string, kisi: Kisi): Promise<void> } {
   const oku = async (rezId: string) => JSON.parse((await depo.oku(anahtar(rezId))) ?? 'null') as Davet | null;
   const yaz = (rezId: string, d: Davet) => depo.yaz(anahtar(rezId), JSON.stringify(d));
-  const hepsi = async () =>
-    (await Promise.all((await rezler.hepsi()).map(async (r) => ({ r, d: await oku(r.id) })))).filter((x): x is { r: Rezervasyon; d: Davet } => x.d !== null);
+  const bul = async (ipucu: Ipucu) =>
+    (await Promise.all((await rezler.hepsi(ipucu)).map(async (r) => ({ r, d: await oku(r.id) })))).filter((x): x is { r: Rezervasyon; d: Davet } => x.d !== null);
 
   const gorunen = ({ telefon: _telefon, kod, tutar: _tutar, ucretler: _ucretler, ...r }: Rezervasyon, d: Davet, kabul: boolean): DavetliKayit => ({
     ...r, davetli: true, girisKodu: kabul && r.kayit === 'onayli' ? kod : null, oyuncular: d.oyuncular.map((o) => o.ad),
   });
   const yeniKod = async () => {
-    const kullanilan = new Set((await hepsi()).map((x) => x.d.kod));
     let no = Math.floor(rastgele() * 1_000_000);
     const kod = () => String(no % 1_000_000).padStart(6, '0');
-    while (kullanilan.has(kod())) no += 1;
+    while ((await bul({ kod: kod() })).some((x) => x.d.kod === kod())) no += 1;
     return kod();
   };
   const sahibininki = async (telefon: string, rezId: string) => {
@@ -37,7 +36,7 @@ export function ornekDavet({ depo, simdi, rastgele, sirayla, rezler }: Ic): Dave
     return r;
   };
   const kodla = async (kod: string) => {
-    const x = (await hepsi()).find((y) => y.d.kod === kod && acik(y.r, simdi()));
+    const x = (await bul({ kod })).find((y) => y.d.kod === kod && acik(y.r, simdi()));
     if (!x) throw new RezervasyonHatasi('gecersiz', 'Bu koda ait geçerli bir davet bulunamadı. Lütfen kodu kontrol ediniz.');
     return x;
   };
@@ -83,7 +82,7 @@ export function ornekDavet({ depo, simdi, rastgele, sirayla, rezler }: Ic): Dave
         if (!r || !d || !acik(r, simdi())) throw hata('Bu rezervasyondan artık ayrılamazsınız.');
         await yaz(rezId, { ...d, oyuncular: d.oyuncular.filter((o) => o.telefon !== telefon) });
       }),
-    listele: async (telefon) => (await hepsi()).filter(({ d }) => d.oyuncular.some((o) => o.telefon === telefon)).map(({ r, d }) => gorunen(r, d, true)),
+    listele: async (telefon) => (await bul({ kisi: telefon })).filter(({ d }) => d.oyuncular.some((o) => o.telefon === telefon)).map(({ r, d }) => gorunen(r, d, true)),
     async getir(telefon, rezId) {
       const [r, d] = await Promise.all([rezler.oku(rezId), oku(rezId)]);
       return r && d?.oyuncular.some((o) => o.telefon === telefon) ? gorunen(r, d, true) : null;

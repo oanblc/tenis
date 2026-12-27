@@ -28,7 +28,7 @@ type Ic = { depo: Depo; simdi: () => number; sirayla<T>(is: () => Promise<T>): P
 
 export function ornekTakip({ depo, simdi, sirayla, tesisler, rezler }: Ic) {
   const kayitlar = koleksiyon<SaatTakibi>(depo, 'takip');
-  const surenler = async () => (await kayitlar.hepsi()).filter((t) => takipte(t, simdi()));
+  const surenler = async (kisi?: string) => (await kayitlar.hepsi({ suren: true, ...(kisi ? { kisi } : {}) })).filter((t) => takipte(t, simdi()));
   /** Saat, tesisin en az kiralama süresini de karşılayacak biçimde boş mu. */
   const kiralanir = async (s: TakipSecimi) => {
     const [tesis, dolu] = await Promise.all([tesisler().tesis(s.tesisId), tesisler().doluSaatler(s.tesisId, s.gun)]);
@@ -36,11 +36,11 @@ export function ornekTakip({ depo, simdi, sirayla, tesisler, rezler }: Ic) {
   };
 
   const servis: TakipServisi = {
-    listele: async (telefon) => (await surenler()).filter((t) => t.telefon === telefon).sort((a, b) => baslangicMs(a.gun, a.saat) - baslangicMs(b.gun, b.saat)),
+    listele: async (telefon) => (await surenler(telefon)).filter((t) => t.telefon === telefon).sort((a, b) => baslangicMs(a.gun, a.saat) - baslangicMs(b.gun, b.saat)),
     ekle: (telefon, { tesisId, kortId, gun, saat }) =>
       sirayla(async () => {
         const secim = { tesisId, kortId, gun, saat };
-        const [tesis, suren, rez] = await Promise.all([tesisler().tesis(tesisId), servis.listele(telefon), rezler.hepsi()]);
+        const [tesis, suren, rez] = await Promise.all([tesisler().tesis(tesisId), servis.listele(telefon), rezler.hepsi({ kisi: telefon })]);
         const kort = tesis?.kortlar.find((k) => k.id === kortId);
         const mevcut = suren.find((t) => ayniSaat(t, secim));
         if (mevcut) return mevcut;
@@ -63,11 +63,10 @@ export function ornekTakip({ depo, simdi, sirayla, tesisler, rezler }: Ic) {
     async bosalanlar(): Promise<SaatTakibi[]> {
       const suren = await surenler();
       if (suren.length === 0) return [];
-      const rez = await rezler.hepsi();
       const sonuc: SaatTakibi[] = [];
       for (const t of suren) {
         // Saati kendisi alan oyuncunun takibi sona erer.
-        const aldi = kendiSaati(rez.filter((r) => r.telefon === t.telefon), t, simdi());
+        const aldi = kendiSaati((await rezler.hepsi({ kisi: t.telefon })).filter((r) => r.telefon === t.telefon), t, simdi());
         // Tesisin saatlerine ulaşılamazsa takip sürer.
         if (!aldi && !(await kiralanir(t).catch(() => false))) continue;
         await kayitlar.yaz({ ...t, bitti: true });

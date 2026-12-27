@@ -1,15 +1,13 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 
 import { biri, evetHayir, gun, kimlikNo, kismi, liste, metin, nesne, ondalik, sayi, varsa } from './girdi.js';
 import { Hata } from './hata.js';
+import { kayitDeposu, yeniNo } from './kayitlar.js';
+import { kilit } from './kilit.js';
 import {
-  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, acik, adGecerli, adSade, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, musteriIptali, rezervasyonCekirdegi, telefonGecerli, trSimdi,
+  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, adGecerli, adSade, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, rezervasyonCekirdegi, telefonGecerli, trSimdi,
 } from './ortak.js';
-
-/** Uygulama, sunucudaki kayıtları telefondaki örneklerden bu ön ekle ayırır. */
-const yeniNo = () => `s-${randomBytes(8).toString('hex')}`;
-const KILIT_MS = 30_000;
-const KILIT_BEKLE_MS = 10_000;
+import { sosyalIslemler } from './sosyal.js';
 
 const kort = nesne({ id: kimlikNo, ad: metin(40), zemin: biri('toprak', 'sert', 'cim'), kapali: evetHayir, gunduzFiyat: sayi(0, 9_999_999), aksamFiyat: sayi(0, 9_999_999) });
 const saat = sayi(0, 24);
@@ -41,48 +39,29 @@ export async function tesisDizinleri({ tesisler, rezervasyonlar, kapatmalar }) {
   await kapatmalar.createIndex({ tesisId: 1, gun: 1 });
 }
 
-/** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. */
-export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, simdi = Date.now }) {
+/** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. gonderim: telefon bildirimleri. sosyalKayitlari: maç, teklif, profil ve bildirim koleksiyonları. */
+export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, simdi = Date.now, ...sosyalKayitlari }) {
   const bugun = () => trSimdi(simdi()).gun;
   const yayinda = (d) => d.dogrulama.durum === 'onayli';
   /** Yetkilinin numarası ve kayıt bilgileri oyuncuya gönderilmez. */
   const gorunum = ({ _id, yetkili: _y, dogrulama, kayit: _k, ...t }) => ({ id: _id, ...t, antrenorler: [], paketler: [], ...(dogrulama.durum === 'onayli' ? {} : { yayinda: false }) });
   const tesis = async (id) => { const d = await tesisler.findOne({ _id: id }); return d && gorunum(d); };
 
-  /** Aynı tesisin işlemleri birbirini bekler; yayın yenilenirken iki sunucu birlikte çalışsa da aynı saat iki kişiye verilmez. */
-  async function sirayla(tesisId, is) {
-    const sahip = randomUUID();
-    const son = Date.now() + KILIT_BEKLE_MS;
-    for (;;) {
-      const alindi = await kilitler.insertOne({ _id: tesisId, sahip, bitis: Date.now() + KILIT_MS }).then(() => true, (e) => { if (cakisma(e)) return false; throw e; });
-      if (alindi) break;
-      await kilitler.deleteOne({ _id: tesisId, bitis: { $lt: Date.now() } });
-      if (Date.now() > son) throw new Hata(503, 'mesgul');
-      await new Promise((r) => setTimeout(r, 15 + randomInt(30)));
-    }
-    try {
-      return await is();
-    } finally {
-      await kilitler.deleteOne({ _id: tesisId, sahip });
-    }
-  }
-
+  const sirayla = kilit(kilitler);
+  const depo = kayitDeposu({ ...sosyalKayitlari, rezervasyonlar, simdi, eklendi: (hedef, b) => void gonderim?.gonder(hedef, b).catch((e) => console.error(`Telefon bildirimi gönderilemedi: ${e.message}`)) });
+  const rezler = depo.koleksiyon('rez2');
   const gunKapatmalari = async (tesisId, g) => (await kapatmalar.find({ tesisId, gun: g }).toArray()).map(yukle).filter((k) => !k.acildi);
   const cekirdek = rezervasyonCekirdegi({
     simdi, sirayla, tesis,
     doluSaatler: (id, g) => cekirdek.doluSaatler(id, g),
-    oku: async (id) => yukle(await rezervasyonlar.findOne({ _id: id })),
+    oku: rezler.oku,
     async yaz(yeni, eski) {
-      const { _id, ...alanlar } = sakla(yeni);
-      await rezervasyonlar.updateOne({ _id }, { $set: alanlar });
+      await rezler.yaz(yeni);
       const mesaj = gonder && numaralar.includes(yeni.telefon) ? degisiklikMetni(eski, yeni) : null;
-      if (mesaj) void gonder(yeni.telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
+      // Telefon bildirimi alan oyuncuya aynı bilgi SMS ile yinelenmez.
+      if (mesaj && !(await gonderim?.ulasir(yeni.telefon))) void gonder(yeni.telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
     },
-    async ekle(kur) {
-      const r = kur(yeniNo());
-      await rezervasyonlar.insertOne(sakla(r));
-      return r;
-    },
+    ekle: rezler.ekle,
     /** Tesisin yaklaşan rezervasyonlarında aynı giriş kodu iki kez kullanılmaz. */
     async kodUret(tesisId) {
       const olan = new Set((await rezervasyonlar.find({ tesisId, gun: { $gte: bugun() } }).toArray()).map((r) => r.kod));
@@ -95,8 +74,8 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
     kapatmalar: {
       gunun: gunKapatmalari,
       oku: async (id) => yukle(await kapatmalar.findOne({ _id: id })),
-      yaz: async ({ id, ...k }) => kapatmalar.updateOne({ _id: id }, { $set: k }),
-      ekle: async (kur) => kapatmalar.insertOne(sakla(kur(yeniNo()))),
+      yaz: async ({ id, ...k }) => { await kapatmalar.updateOne({ _id: id }, { $set: k }); depo.not(`kapatma_${id}`, {}, k); },
+      ekle: async (kur) => { const k = kur(yeniNo()); await kapatmalar.insertOne(sakla(k)); depo.not(`kapatma_${k.id}`, null, k); },
     },
   });
   const { oyuncu, panel } = cekirdek;
@@ -117,12 +96,17 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   const tesisSecimi = async (kisi, v) => { const s = nesne(SECIM)(v); await yetkilisi(kisi, s.tesisId); return s; };
 
   const dogrulamaYaz = async (id, dogrulama) => {
-    if (!(await tesisler.updateOne({ _id: kimlikNo(id) }, { $set: { dogrulama } })).matchedCount) uyar('Tesis bulunamadı.');
+    const eski = await tesisler.findOneAndUpdate({ _id: kimlikNo(id) }, { $set: { dogrulama } });
+    if (!eski) uyar('Tesis bulunamadı.');
+    depo.not(`tesis_${id}`, { id, dogrulama: eski.dogrulama }, { id, dogrulama });
   };
   const basvuru = (d) => ({ tesis: gorunum(d), yetkili: d.yetkili, dogrulama: d.dogrulama });
 
+  const sosyal = sosyalIslemler({ depo, cekirdek, tesis, doluSaatler: cekirdek.doluSaatler, sirayla, simdi, rezervasyonlar, maclar: sosyalKayitlari.maclar, teklifler: sosyalKayitlari.teklifler, gonderim, yoneticiOlmali, gunuDenetle, tesisAc: yetkilisi });
+
   /** Uygulamanın çağırabildiği işlemler; kişi her zaman açık oturumdan alınır, istekten okunmaz. */
   const islemler = {
+    ...sosyal.islemler,
     async 'tesis.tesisler'(_, enErken = 0, il = null) {
       sayi(0, 168)(enErken);
       if (il !== null) metin(40)(il);
@@ -215,9 +199,11 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   };
 
   return {
+    hatirlat: sosyal.hatirlat,
+    bekle: sosyal.bekle,
     async islem(kisi, ad, args) {
       if (typeof ad !== 'string' || !Object.hasOwn(islemler, ad) || !Array.isArray(args) || args.length > 5) throw new Hata(400, 'gecersiz');
-      return (await islemler[ad](kisi, ...args.map((a) => a ?? undefined))) ?? null;
+      return sosyal.izle(async () => (await islemler[ad](kisi, ...args.map((a) => a ?? undefined))) ?? null);
     },
     async roller(telefon) {
       const d = await tesisler.findOne({ 'yetkili.telefon': telefon });
@@ -226,19 +212,16 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
     /** Süren rezervasyonlarda ve tesis kaydında adı günceller. */
     async adDegisti(telefon, ad) {
       if (!adGecerli(ad)) return;
-      await rezervasyonlar.updateMany({ telefon, kayit: { $in: ['bekliyor', 'onayli'] }, gun: { $gte: bugun() } }, { $set: { ad } });
+      await sosyal.hesap.adDegistir(telefon, ad);
       await tesisler.updateOne({ 'yetkili.telefon': telefon }, { $set: { 'yetkili.ad': ad } });
     },
-    /** Hesap silinmeden önce açık rezervasyonlar iptal edilir, geçmiş kayıtlardan ad ve numara kaldırılır. */
+    /** Hesap silinmeden önce açık rezervasyon ve teklifler sonlandırılır, geçmiş kayıtlardan ad ve numara kaldırılır. */
     async hesapSiliniyor(telefon) {
       const engel = (m) => new RezervasyonHatasi('degistirilemez', m);
       if (await tesisler.findOne({ 'yetkili.telefon': telefon })) throw engel('Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.');
-      const ms = simdi();
-      const suren = (await oyuncu.listele(telefon)).filter((r) => acik(r, ms));
-      // Kort son anda boş kalmasın diye iptal kuralı burada da geçerlidir.
-      if (suren.some((r) => musteriIptali(r, ms) === 'kapali')) throw engel('İptal süresi geçmiş bir rezervasyonunuz bulunmaktadır. Hesabınızı bu rezervasyon tamamlandıktan sonra silebilirsiniz.');
-      for (const r of suren) await oyuncu.iptal(telefon, r.id);
-      await rezervasyonlar.updateMany({ telefon }, { $set: { telefon: '', ad: 'Silinmiş hesap' } });
+      await sosyal.hesap.sil(telefon);
+      await sosyalKayitlari.cihazlar.deleteMany({ telefon });
+      await sosyalKayitlari.degerler.deleteMany({ tur: 'bilplan', no: { $regex: new RegExp(`_${telefon}$`) } });
     },
   };
 }

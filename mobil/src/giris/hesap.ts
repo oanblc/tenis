@@ -56,7 +56,7 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
   async function isle(telefon: string, yeni: Kisi, hepsi: boolean) {
     const ms = simdi();
     const degis = <K extends Kisi>(k: K): K => (k.telefon === telefon ? { ...k, ...yeni } : k);
-    for (const r of await rezler.hepsi()) {
+    for (const r of await rezler.hepsi({ kisi: telefon })) {
       if (!hepsi && !acik(r, ms)) continue;
       if (r.telefon === telefon) await rezler.yaz({ ...r, ...yeni });
       const d = await json<Davet>(`davet_${r.id}`);
@@ -66,18 +66,18 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
     }
     for (const p of await paketler.hepsi()) if (p.telefon === telefon && (hepsi || p.kayit === 'aktif' || p.kayit === 'talep')) await paketler.yaz({ ...p, ...yeni, ...(hepsi && p.kayit === 'aktif' ? { kayit: 'iptal' } : {}) });
     for (const b of await basvurular.hepsi()) if (b.telefon === telefon && (hepsi || etkin(b))) await basvurular.yaz({ ...b, ...yeni });
-    for (const t of await teklifler.hepsi()) if ((t.gonderen.telefon === telefon || t.alan.telefon === telefon) && (hepsi || teklifDurumu(t, ms) === 'bekliyor')) await teklifler.yaz({ ...t, gonderen: degis(t.gonderen), alan: degis(t.alan), ...(hepsi ? { mesaj: '' } : {}) });
-    for (const s of await sikayetler.hepsi()) if ((s.sikayetci.telefon === telefon || s.edilen.telefon === telefon) && (hepsi || !s.karar)) await sikayetler.yaz({ ...s, sikayetci: degis(s.sikayetci), edilen: degis(s.edilen), ...(hepsi && s.edilen.telefon === telefon ? { tanitim: '' } : {}) });
-    for (const p of await profiller.hepsi()) {
+    for (const t of await teklifler.hepsi({ kisi: telefon })) if ((t.gonderen.telefon === telefon || t.alan.telefon === telefon) && (hepsi || teklifDurumu(t, ms) === 'bekliyor')) await teklifler.yaz({ ...t, gonderen: degis(t.gonderen), alan: degis(t.alan), ...(hepsi ? { mesaj: '' } : {}) });
+    for (const s of await sikayetler.hepsi({ kisi: telefon })) if ((s.sikayetci.telefon === telefon || s.edilen.telefon === telefon) && (hepsi || !s.karar)) await sikayetler.yaz({ ...s, sikayetci: degis(s.sikayetci), edilen: degis(s.edilen), ...(hepsi && s.edilen.telefon === telefon ? { tanitim: '' } : {}) });
+    for (const p of await profiller.hepsi({ kisi: telefon })) {
       if (p.telefon !== telefon) continue;
       if (!hepsi) await profiller.yaz({ ...p, ...yeni });
       // Hesabını silip yeniden kaydolan oyuncu kapatma kararından kurtulmasın diye yalnızca numara ve karar kalır.
       else if (p.yonetim?.tur === 'kapali') await profiller.yaz({ id: p.id, telefon, ad: yeni.ad, seviye: p.seviye, semtler: [], vakitler: [], tanitim: '', gorunur: false, yonetim: p.yonetim });
-      else await depo.yaz(`profil_${p.id}`, 'null');
+      else await profiller.sil(p.id);
     }
     if (!hepsi) return;
     const no = (t?: string | null) => (t === telefon ? undefined : t);
-    for (const m of await maclar.hepsi()) {
+    for (const m of await maclar.hepsi({ kisi: telefon })) {
       const katilan = (await json<Kisi[]>(`mackatilan_${m.id}`)) ?? [];
       if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
       const rakip = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
@@ -86,12 +86,14 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
     const anilar = koleksiyon<Ani>(depo, 'ani');
     for (const a of await anilar.hepsi()) {
       if (a.ceken.telefon !== telefon) continue;
-      await depo.yaz(`ani_${a.id}`, 'null');
+      await anilar.sil(a.id);
       dosyaSil(a.dosya);
     }
+    // Sona eren takipler de numarayı taşır.
+    const takipler = koleksiyon<{ id: string; telefon: string }>(depo, 'takip');
+    for (const t of await takipler.hepsi({ kisi: telefon })) if (t.telefon === telefon) await takipler.sil(t.id);
     const kutu = koleksiyon<{ id: string }>(depo, `bil_o_${telefon}`);
-    for (const b of await kutu.hepsi()) await depo.yaz(`bil_o_${telefon}_${b.id}`, 'null');
-    await yaz(`bil_o_${telefon}_dizin`, []);
+    for (const b of await kutu.hepsi()) await kutu.sil(b.id);
     await depo.yaz(`bilayar_${telefon}`, 'null');
   }
 

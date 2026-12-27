@@ -1,6 +1,6 @@
 # Bildirimler
 
-Uygulamanın göndereceği 79 bildirimin listesi ve metinleri. Metinler örnek bilgilerle doldurulmuştur; ad, tarih, kort ve skor gönderim sırasında değişir. Bildirimler uygulama içinde örnek veriyle listeleniyor; telefona gönderim için sunucu gerekiyor.
+Uygulamanın göndereceği 79 bildirimin listesi ve metinleri. Metinler örnek bilgilerle doldurulmuştur; ad, tarih, kort ve skor gönderim sırasında değişir. Rezervasyon, davet, teklif, maç ve şikâyet bildirimleri sunucuda üretilir; ders ve turnuva bildirimleri henüz örnek veriyle çalışır. Telefona iletim için uygulamanın kendi sürümü (Expo Go dışında) gerekir.
 
 ## Kurallar
 

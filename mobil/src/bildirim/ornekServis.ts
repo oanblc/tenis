@@ -25,7 +25,7 @@ type Degisim = { eski: string | null; yeni: string };
 
 const SAAT_MS = 3_600_000;
 const DAKIKA_MS = 60_000;
-const IZLENEN = /^(rez2|kapatma|paket|davet|teklif|sikayet|mac|turnuva|turnuvakayit|tesis)_t?\d+$|^tmac_\d+-\d+$|^dersnotu_\d+$|^hocalar_|^(rez2|davet)_s-/;
+const IZLENEN = /^(rez2|kapatma|paket|davet|teklif|sikayet|mac|turnuva|turnuvakayit|tesis)_t?\d+$|^tmac_\d+-\d+$|^dersnotu_\d+$|^hocalar_/;
 
 /** Her işlemin değiştirdiği kayıtları toplar; bir işlemde iki kez yazılan kayıt tek değişikliktir. */
 export function izlenenDepo(depo: Depo, islendi: (degisenler: Map<string, Degisim>, bitti: () => void) => void): Depo {
@@ -77,7 +77,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
 
   async function ekle<K extends BildirimKodu>(hedef: string | null, kod: K, p: Parameters<(typeof BILDIRIM)[K]['yaz']>[0], yol: string, zaman: number, tekil?: string) {
     if (!hedef) return;
-    if (tekil && (await kutu(hedef).hepsi()).some((b) => b.tekil === tekil)) return;
+    if (tekil && (await kutu(hedef).hepsi({ tekil })).some((b) => b.tekil === tekil)) return;
     const [baslik, metin] = (BILDIRIM[kod].yaz as (x: typeof p) => [string, string])(p);
     await kutu(hedef).ekle((id) => ({ id, kod, baslik, metin, yol, zaman, okundu: false, ...(tekil ? { tekil } : {}) }));
   }
@@ -373,7 +373,8 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
       }
     }
     for (const [id, liste] of tmaclar) await turnuvaMaci(id, liste, ms);
-    await bosalaniBildir(ms);
+    // Skor, davet ve teklif değişikliği kortların doluluğunu etkilemez.
+    if ([...degisenler.keys()].some((k) => !/^(mac|davet|teklif|sikayet)_/.test(k))) await bosalaniBildir(ms);
   }
 
   /** Saati gelmiş hatırlatmaları kutuya ekler. Sunucuda zamanlanmış iş olarak çalışacaktır. */
@@ -381,7 +382,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
     const ms = simdi();
     const [tur, no] = [hedef[0], hedef.slice(2)];
     const geldi = (zaman: number, plan = 0) => zaman <= ms && zaman > plan && ms - zaman < SAKLAMA_GUN * 24 * SAAT_MS;
-    const kayitlar = await rezler.hepsi();
+    const kayitlar = await rezler.hepsi(tur === 'o' ? { kisi: no } : tur === 't' ? { tesisId: no } : {});
     if (tur === 'o') {
       // Yanıt süresi dolan talebin saati, bir işlem yapılmadan da boşalır.
       await bosalaniBildir(ms);
@@ -408,7 +409,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
         const plan = Math.max(await planOku(`rez2_${r.id}`), await planOku(`davetli_${r.id}_${no}`));
         if (geldi(zaman, plan)) await ekle(hedef, 'rezHatirlat', { tesis: r.tesisAd, kort: r.kortAd, saat: saatYaz(r.saat), yarin: zaman < baslangicMs(r.gun, 0) }, yol, zaman, `rez:${r.id}`);
       }
-      for (const t of (await teklifler.hepsi()).filter((x) => x.gonderen.telefon === no && teklifDurumu(x, ms) === 'suresi-doldu')) {
+      for (const t of (await teklifler.hepsi({ kisi: no })).filter((x) => x.gonderen.telefon === no && teklifDurumu(x, ms) === 'suresi-doldu')) {
         if (geldi(t.sonYanit)) await ekle(hedef, 'teklifSure', { ad: kisaAd(t.alan.ad), an: anYaz(t.gun, t.saat) }, `/teklif/${t.id}`, t.sonYanit, `teklif:${t.id}`);
       }
       for (const p of (await paketler.hepsi()).filter((x) => x.telefon === no && x.sonGun)) {
@@ -420,7 +421,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
           if (geldi(zaman, plan)) await ekle(hedef, 'paketHatirlat', { kalan: ozet.sayim.kalan, tarih: gunParcala(p.sonGun!).kisaTarih }, `/paket/${p.id}`, zaman, `paket:${p.id}:${p.sonGun}:${once}`);
         }
       }
-      for (const m of (await maclar.hepsi()).filter((x) => onayBekleyen(x, ms) === no)) {
+      for (const m of (await maclar.hepsi({ kisi: no })).filter((x) => onayBekleyen(x, ms) === no)) {
         const zaman = hatirlatmaZamani(m.sureSonu + (ONAY_SURESI_SAAT - 12) * SAAT_MS);
         if (geldi(zaman)) await ekle(hedef, 'macSon12', { oyuncular: macOyunculari(m) }, `/mac/${m.id}`, zaman, `son12:${m.id}`);
       }
@@ -489,7 +490,8 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
         const ms = simdi();
         return (await kutu(hedef).hepsi())
           .filter((b) => b.zaman <= ms && ms - b.zaman < SAKLAMA_GUN * 24 * SAAT_MS)
-          .sort((a, b) => b.zaman - a.zaman || Number(b.id) - Number(a.id))
+          .reverse()
+          .sort((a, b) => b.zaman - a.zaman)
           .map(({ tekil: _, ...b }) => b);
       }),
     okundu: (hedef, id) =>
@@ -508,6 +510,9 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
   };
   return {
     servis,
+    uret,
+    hatirlat,
+    bosalaniBildir,
     /** Bildirimler, işlem tamamlandıktan sonra sıradaki iş olarak üretilir. */
     islendi(degisenler: Map<string, Degisim>, bitti: () => void) {
       const ms = simdi();

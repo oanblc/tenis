@@ -68,8 +68,19 @@ adim('durum ve yetki');
   const [sahip, oyuncu, diger] = ['5000000006', '5000000007', '5000000008'].map((telefon, i) => ({ telefon, ad: ['Deneme Sahip', 'Deneme Oyuncu', 'Deneme Diğer'][i], jeton: randomBytes(32).toString('base64url') }));
   const db = istemci.db(ayar.veritabani);
   const no = { $in: [sahip.telefon, oyuncu.telefon, diger.telefon] };
+  const sosyal = Object.fromEntries(Object.entries({ maclar: 'mac', teklifler: 'teklif', profiller: 'profil', takipler: 'takip', sikayetler: 'sikayet', bildirimler: 'bildirim', degerler: 'deger', cihazlar: 'cihaz' }).map(([ad, k]) => [ad, db.collection(k)]));
   const c = { tesisler: db.collection('tesis'), rezervasyonlar: db.collection('rezervasyon'), kapatmalar: db.collection('kapatma'), kilitler: db.collection('kilit') };
+  const numaralar = no.$in;
   const temizle = async () => {
+    const maclar = (await sosyal.maclar.find({ $or: [{ 'sahip.telefon': no }, { 'yer.tesisAd': 'Deneme Tesisi' }] }).toArray()).map((m) => m._id);
+    const rezler = (await c.rezervasyonlar.find({ tesisAd: 'Deneme Tesisi' }).toArray()).map((r) => r._id);
+    const tesisNo = (await c.tesisler.find({ 'yetkili.telefon': no }).toArray()).map((t) => t._id);
+    await Promise.all([
+      sosyal.maclar.deleteMany({ _id: { $in: maclar } }), sosyal.teklifler.deleteMany({ $or: [{ 'gonderen.telefon': no }, { 'alan.telefon': no }, { tesisId: { $in: tesisNo } }] }),
+      sosyal.profiller.deleteMany({ telefon: no }), sosyal.takipler.deleteMany({ telefon: no }), sosyal.cihazlar.deleteMany({ telefon: no }),
+      sosyal.bildirimler.deleteMany({ hedef: { $in: [...numaralar.map((t) => `o_${t}`), ...tesisNo.map((t) => `t_${t}`)] } }),
+      sosyal.degerler.deleteMany({ $or: [{ no: { $in: [...maclar, ...rezler, ...numaralar] } }, { tur: 'bilplan', no: { $regex: new RegExp(`(${[...numaralar, ...rezler, ...maclar, ...tesisNo].join('|')})`) } }] }),
+    ]);
     for (const { _id } of await c.tesisler.find({ 'yetkili.telefon': no }).toArray()) {
       await Promise.all([c.rezervasyonlar.deleteMany({ tesisId: _id }), c.kapatmalar.deleteMany({ tesisId: _id }), c.kilitler.deleteOne({ _id })]);
       await c.tesisler.deleteOne({ _id });
@@ -95,7 +106,7 @@ adim('durum ve yetki');
     assert.equal((await islem(sahip, 'yonetim.onayla', id)).kod, 403);
     // Yayımlama, canlıdaki yönetici ayarına ve işlem kayıtlarına dokunmadan panelin koduyla yapılır.
     const kayitlar = db.collection('deneme_islemkaydi');
-    const panel = yonetim({ ...c, kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kayitlar, tesisIslem: tesisIslemleri({ ...c, yoneticiler: [sahip.telefon] }).islem, oturumMs: 0 });
+    const panel = yonetim({ ...c, kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kayitlar, tesisIslem: tesisIslemleri({ ...c, ...sosyal, yoneticiler: [sahip.telefon] }).islem, oturumMs: 0 });
     const yonet = (ad, ...args) => panel.islem(sahip, ad, args);
     try {
       assert.ok((await yonet('ozet')).bekleyenler.some((t) => t.id === id));
@@ -123,6 +134,31 @@ adim('durum ve yetki');
     assert.equal((await islem(alan, 'rezervasyon.getir', r.id)).sonuc.kayit, 'onayli');
     assert.equal((await islem(alan, 'rezervasyon.iptal', r.id)).kod, 200);
     assert.deepEqual((await islem(alan, 'tesis.doluSaatler', id, gun)).sonuc, {});
+    const PROFIL = { seviye: 3, sehir: 'Bayburt', semtler: ['Aydıntepe'], vakitler: ['ici-aksam'], tanitim: '', gorunur: false };
+    for (const k of [oyuncu, diger]) assert.equal((await islem(k, 'rakip.profilKaydet', PROFIL)).kod, 200);
+    // Gerçek oyuncuların listesine girmesinler diye profiller yalnızca deneme süresince ve kısa süreyle açılır.
+    for (const k of [oyuncu, diger]) await islem(k, 'rakip.profilKaydet', { ...PROFIL, gorunur: true });
+    const rakipNo = (await islem(oyuncu, 'rakip.oyuncular')).sonuc.find((o) => o.ad.startsWith('Deneme'))?.no;
+    const teklif = await islem(oyuncu, 'rakip.teklifEt', { rakipNo, secim: { ...secim, saat: 12, tutar: 500 }, paylasim: 'ortak', mesaj: '' });
+    for (const k of [oyuncu, diger]) await islem(k, 'rakip.profilKaydet', PROFIL);
+    assert.equal(teklif.kod, 200, JSON.stringify(teklif));
+    assert.equal((await islem(diger, 'rakip.yanitla', teklif.sonuc, 'kabul')).kod, 200);
+    const mac = (await islem(oyuncu, 'rezervasyon.listele')).sonuc.find((x) => x.saat === 12);
+    assert.equal((await islem(diger, 'davet.listele')).sonuc[0].id, mac.id);
+    adim('oyuncu profili, maç teklifi, kabul ve ortak rezervasyon');
+    const serbest = (await islem(oyuncu, 'mac.serbestBaslat', { rakip: diger.ad, format: 'kisa', ilkServis: 0, yer: 'Deneme Tesisi' })).sonuc;
+    const kodu = (await islem(oyuncu, 'mac.mac', serbest)).sonuc.yonetim.kod;
+    assert.equal((await islem(sahip, 'mac.mac', serbest)).sonuc, null);
+    assert.equal((await islem(diger, 'mac.katil', kodu)).sonuc, serbest);
+    assert.equal((await islem(oyuncu, 'mac.skorYaz', serbest, '', '0')).kod, 200);
+    assert.equal((await islem(oyuncu, 'mac.skorYaz', serbest, '', '1')).kod, 409, 'eski skorun üzerine yazılmamalı');
+    assert.equal((await islem(oyuncu, 'mac.bitir', serbest)).kod, 200);
+    assert.equal((await islem(diger, 'mac.sonucYanitla', serbest, '0', 'onaylandi')).kod, 200);
+    assert.equal((await islem(oyuncu, 'mac.mac', serbest)).sonuc.sonuc, 'onaylandi');
+    adim('maç başlatma, kodla katılma, skor ve sonuç onayı');
+    assert.ok((await islem(oyuncu, 'bildirim.liste', `o_${oyuncu.telefon}`)).sonuc.length > 0);
+    assert.equal((await islem(diger, 'bildirim.liste', `o_${oyuncu.telefon}`)).kod, 403);
+    adim('bildirim listesi ve yetkisi');
     assert.equal((await iste('DELETE', '/ben', undefined, `Bearer ${sahip.jeton}`)).kod, 409);
     assert.equal((await iste('DELETE', '/ben', undefined, `Bearer ${alan.jeton}`)).kod, 200);
     assert.equal(await c.rezervasyonlar.countDocuments({ telefon: alan.telefon }), 0);

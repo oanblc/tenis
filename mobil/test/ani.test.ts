@@ -103,7 +103,7 @@ test('çekim sayısı ve süresi sınırlıdır; hesap silinince kişinin çekim
   assert.ok((await s.ani.mac(MERT.telefon, id))!.anilar.every((x) => x.dosya !== 'ayse.jpg'));
 });
 
-test('kort rezervasyonundaki davetli, maçın bütün anılarını görür', async () => {
+test('kort rezervasyonundaki davetli, maça katılınca bütün anıları görür', async () => {
   const { s, saat } = kur();
   const secim = { tesisId: 'sahil', kortId: 's1', gun: '2026-12-26', saat: 12 };
   const kort = (await s.doluSaatler('sahil', '2026-12-26')).s1 ?? [];
@@ -113,6 +113,8 @@ test('kort rezervasyonundaki davetli, maçın bütün anılarını görür', asy
   saat.simdi = Date.parse(`2026-12-26T${r.saat}:10:00+03:00`);
   const id = await s.mac.baslat(AYSE, r.id, { rakip: 'Mert Can', format: 'kisa', ilkServis: 0 });
   await s.ani.ekle(AYSE, id, FOTO('a.jpg'));
+  assert.equal(await s.ani.mac(DENIZ.telefon, id), null);
+  await s.mac.katil(DENIZ, await kodu(s, id));
   assert.equal((await s.ani.mac(DENIZ.telefon, id))!.anilar.length, 1);
 });
 

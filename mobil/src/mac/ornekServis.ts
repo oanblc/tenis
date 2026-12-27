@@ -43,8 +43,9 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
     const { id, format, ilkServis, sayilar, bitirildi, acildi, sonuc, yer, sureSonu, basladi } = m;
     const onay = onaylayan(m);
     const rakipNo = m.rakipTelefon ? liste.findIndex((k) => k.telefon === m.rakipTelefon) : -1;
+    const oyuncu = [m.sahip.telefon, m.rakipTelefon, ...(m.taraflar ?? []).map((k) => k.telefon)].includes(telefon) || (!m.basladi && (await davetliler(depo)(m.rezId)).some((k) => k.telefon === telefon));
     return {
-      id, format, ilkServis, sayilar, bitirildi, acildi, sonuc, yer, sureSonu, basladi, sahibi,
+      id, format, ilkServis, sayilar, bitirildi, acildi, sonuc, yer, sureSonu, basladi, sahibi, oyuncu,
       rakibi: onay === telefon,
       rakipBelirli: Boolean(onay),
       sirali: m.taraflar ? m.rezId : null,
@@ -63,17 +64,16 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
   };
 
   /** Süren maçların kodundan farklı bir kod. */
-  const yeniKod = (hepsi: Mac[], ms: number) => {
-    const kullanilan = new Set(hepsi.filter((m) => katilinabilir(m, ms)).map((m) => m.kod));
+  const yeniKod = async (ms: number) => {
     let no = Math.floor(rastgele() * 1_000_000);
     const kod = () => String(no % 1_000_000).padStart(6, '0');
-    while (kullanilan.has(kod())) no += 1;
+    while ((await maclar.hepsi({ kod: kod() })).some((m) => m.kod === kod() && katilinabilir(m, ms))) no += 1;
     return kod();
   };
 
   /** Rezervasyonun saatinde ve başka maç sürmüyorsa yeni maç açar. */
   const macEkle = async (r: Rezervasyon, alanlar: Pick<Mac, 'sahip' | 'rakip' | 'taraflar' | 'format' | 'ilkServis' | 'yetkili' | 'baslatan'>) => {
-    const [hepsi, kayitlar] = await Promise.all([maclar.hepsi(), rezler.hepsi()]);
+    const [hepsi, kayitlar] = await Promise.all([maclar.hepsi({ rezId: r.id }), rezler.hepsi({ kisi: r.telefon })]);
     const ms = simdi();
     if (!macBaslatilabilir(r, ms)) throw hata(SAAT_HATASI);
     if (hepsi.some((m) => m.rezId === r.id && macDurumu(m, ms) === 'devam')) throw hata('Bu rezervasyon için devam eden bir maç bulunmaktadır.');
@@ -81,7 +81,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
     let son = bitisi(r);
     const devami = () => kayitlar.find((x) => x.telefon === r.telefon && x.tesisId === r.tesisId && x.kortId === r.kortId && x.gun === r.gun && x.saat === son && x.kayit === 'onayli' && !x.ders);
     for (let x = devami(); x; x = devami()) son = bitisi(x);
-    const kod = yeniKod(hepsi, ms);
+    const kod = await yeniKod(ms);
     const m = await maclar.ekle((id) => ({
       id, rezId: r.id, ...alanlar, sayilar: '', kod,
       yer: { tesisAd: r.tesisAd, kortAd: r.kortAd, gun: r.gun, saat: r.saat }, sureSonu: baslangicMs(r.gun, son),
@@ -90,7 +90,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
   };
 
   const siraliAnahtari = (rezId: string) => `sirali_${rezId}`;
-  const siraliMaclar = async (rezId: string) => (await maclar.hepsi()).filter((m) => m.rezId === rezId && m.taraflar);
+  const siraliMaclar = async (rezId: string) => (await maclar.hepsi({ rezId })).filter((m) => m.rezId === rezId && m.taraflar);
   /** Rezervasyondan ayrılan davetli sıraya girmez; hiç sayı girilmeden bitirilen maç oynanmamış sayılır. */
   const siraliOku = async (rezId: string) => {
     const [r, metin, davetli, hepsi] = await Promise.all([rezler.oku(rezId), depo.oku(siraliAnahtari(rezId)), davetliler(depo)(rezId), siraliMaclar(rezId)]);
@@ -126,10 +126,10 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
       }),
     serbestBaslat: (kisi, { rakip, format, ilkServis, yer }) =>
       sirayla(async () => {
-        const [ad, tesisAd, hepsi, ms] = [rakipAdi(rakip), yer.trim().replace(/\s+/g, ' '), await maclar.hepsi(), simdi()];
+        const [ad, tesisAd, hepsi, ms] = [rakipAdi(rakip), yer.trim().replace(/\s+/g, ' '), await maclar.hepsi({ kisi: kisi.telefon }), simdi()];
         if (tesisAd.length > 40) throw new RezervasyonHatasi('gecersiz', 'Yer bilgisi en fazla 40 karakter olabilir.');
         if (hepsi.some((m) => m.basladi && m.sahip.telefon === kisi.telefon && macDurumu(m, ms) === 'devam')) throw hata('Devam eden bir maçınız bulunmaktadır. Yeni bir maç başlatmak için önce o maçı bitiriniz.');
-        const kod = yeniKod(hepsi, ms);
+        const kod = await yeniKod(ms);
         const m = await maclar.ekle((id) => ({
           id, rezId: `serbest-${id}`, sahip: { telefon: kisi.telefon, ad: kisi.ad }, rakip: ad, format, ilkServis, yetkili: null, sayilar: '', kod,
           yer: { tesisAd: tesisAd || YER_YOK, kortAd: '', ...trSimdi(ms) }, sureSonu: ms + SERBEST_MS, basladi: ms,
@@ -138,7 +138,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
       }),
     katil: (kisi, kod) =>
       sirayla(async () => {
-        const m = (await maclar.hepsi()).find((x) => x.kod === kod && katilinabilir(x, simdi()));
+        const m = (await maclar.hepsi({ kod })).find((x) => x.kod === kod && katilinabilir(x, simdi()));
         if (!m) throw new RezervasyonHatasi('gecersiz', 'Bu koda ait bir maç bulunamadı. Lütfen kodu kontrol ediniz.');
         const liste = await katilanlar(m.id);
         if (m.sahip.telefon !== kisi.telefon && !liste.some((k) => k.telefon === kisi.telefon)) {
@@ -153,10 +153,10 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
       const m = await maclar.oku(id);
       return m && gorunen(m, telefon);
     },
-    maclar: async (telefon) => (await Promise.all((await maclar.hepsi()).reverse().map((m) => gorunen(m, telefon)))).filter((m) => m !== null),
+    maclar: async (telefon) => (await Promise.all((await maclar.hepsi({ kisi: telefon })).reverse().map((m) => gorunen(m, telefon)))).filter((m) => m !== null),
     async rezervasyonMaci(telefon, rezId) {
       // Davetli, yalnızca katıldığı maçı görür.
-      const liste = await Promise.all((await maclar.hepsi()).filter((x) => x.rezId === rezId).map((x) => gorunen(x, telefon)));
+      const liste = await Promise.all((await maclar.hepsi({ rezId })).filter((x) => x.rezId === rezId).map((x) => gorunen(x, telefon)));
       return liste.findLast((x) => x !== null) ?? null;
     },
     skorYaz: (telefon, id, onceki, yeni) =>
@@ -214,7 +214,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
         if (!m || (m.sahip.telefon !== telefon && !(m.taraflar && m.yetkili === telefon))) throw hata('Bu işlemi yalnızca maçı başlatan kişi yapabilir.');
         if (!['bekliyor', 'itiraz'].includes(sonucDurumu(m, ms) ?? '')) throw hata('Bu maçın skoru artık düzeltilemez.');
         if (m.taraflar && (await siraliMaclar(m.rezId)).at(-1)?.id !== id) throw hata('Sonraki maç başlatıldığı için bu sonuç değiştirilemez.');
-        if ((await maclar.hepsi()).some((x) => (m.basladi ? x.basladi && x.sahip.telefon === m.sahip.telefon : x.rezId === m.rezId) && macDurumu(x, ms) === 'devam')) throw hata(`${m.basladi ? 'Devam eden başka bir maçınız' : 'Bu rezervasyon için devam eden bir maç'} bulunmaktadır. Önce o maçı bitiriniz.`);
+        if ((await maclar.hepsi(m.basladi ? { kisi: m.sahip.telefon } : { rezId: m.rezId })).some((x) => (m.basladi ? x.basladi && x.sahip.telefon === m.sahip.telefon : x.rezId === m.rezId) && macDurumu(x, ms) === 'devam')) throw hata(`${m.basladi ? 'Devam eden başka bir maçınız' : 'Bu rezervasyon için devam eden bir maç'} bulunmaktadır. Önce o maçı bitiriniz.`);
         await maclar.yaz({ ...m, sayilar: macDurumu(m, ms) === 'tamamlandi' ? m.sayilar.slice(0, -1) : m.sayilar, bitirildi: undefined, sonuc: undefined, acildi: ms });
       }),
     siraliKaydet: (telefon, rezId, { yontem, format, oyuncular }) =>

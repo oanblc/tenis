@@ -29,6 +29,8 @@ import { ORTAK } from '@/tesis/varsayilan';
 import { trSimdi } from '@/tesis/saat';
 import type { AntrenorKaydi, DoluSaatler, Gun, Kort, Tesis, TesisBilgisi, TesisServisi } from '@/tesis/tipler';
 
+import { sunucuda } from '@/sunucu/kimlik';
+
 import { rezervasyonCekirdegi } from './cekirdek';
 import {
   EN_AZ_DERS_IPTAL, RezervasyonHatasi, acik, antrenorHatasi, ayarHatasi, bilgiHatasi, bitisi, saatleri, suresi,
@@ -68,12 +70,10 @@ export type OrnekRezervasyonlar = {
   roller(telefon: string): Promise<Roller>;
   /** Açık rezervasyonlar ve kapalı saatler tesisin doluluğuna eklenir. */
   doluSaatler(tesisId: string, gun: Gun): Promise<DoluSaatler>;
-  /** Sunucudaki rezervasyonların telefondaki kopyası; değişenler bildirim üretir. */
-  yansit(liste: Rezervasyon[]): Promise<void>;
 };
 
 /** Sunucu yokken geliştirme içindir; kayıtlar yalnızca bu cihazda durur. */
-export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, simdi: () => number = Date.now, rastgele: () => number = Math.random, sms?: SmsGonder, /** Silinen anının telefondaki dosyasını kaldırır. */ dosyaSil: (dosya: string) => void = () => {}): OrnekRezervasyonlar {
+export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, simdi: () => number = Date.now, rastgele: () => number = Math.random, sms?: SmsGonder, /** Silinen anının telefondaki dosyasını kaldırır. */ dosyaSil: (dosya: string) => void = () => {}, /** Sunucudaki maçları da içeren servis. */ tumMaclar?: () => MacServisi): OrnekRezervasyonlar {
   let sira: Promise<unknown> = Promise.resolve();
   /** İki işlem aynı anda gelirse ikincisi birincinin sonucunu görsün diye sıraya alır. */
   function sirayla<T>(is: () => Promise<T>): Promise<T> {
@@ -183,12 +183,14 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
     const [kendi, davetli, maclar] = await Promise.all([hepsi(), davet.listele(telefon), turnuva.kort.oyuncuMaclari(telefon, gun)]);
     return [
       ...[...kendi.filter((r) => r.telefon === telefon), ...davetli]
-        .filter((r) => r.gun === gun && acik(r, ms))
+        // Sunucudaki rezervasyonların önceki sürümden kalan kopyaları güncel olmayabilir.
+        .filter((r) => r.gun === gun && !sunucuda(r.id) && acik(r, ms))
         .map((r) => ({ ad: r.ders ? `${r.ders.antrenorAd} ile ders` : r.kortAd, yer: r.tesisAd, saat: r.saat, sure: suresi(r) })),
       ...maclar.map((m) => ({ ad: m.ad, yer: m.yer, saat: m.saatler[0], sure: m.saatler.length })),
     ].filter(kesisir).sort((a, b) => a.saat - b.saat);
   };
 
+  const mac = ornekMac({ depo, simdi, rastgele, sirayla, rezler });
   const servis: Omit<OrnekRezervasyonlar, 'hesap'> = {
     oyuncu: { ...cekirdek.oyuncu, cakisanlar },
 
@@ -266,8 +268,8 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
     ders: ders.oyuncu,
     dersPanel: ders.panel,
     antrenor: ornekAntrenor({ simdi, sirayla, rezler, paketler, hocaliklar, notOku, notYaz, calisma, calismaYaz, izinOku, izinYaz }),
-    mac: ornekMac({ depo, simdi, rastgele, sirayla, rezler }),
-    ani: ornekAni({ depo, simdi, sirayla, dosyaSil }),
+    mac,
+    ani: ornekAni({ depo, simdi, sirayla, dosyaSil, maclar: tumMaclar ?? (() => mac) }),
     davet,
     rakip: { ...rakip, ornekleriEkle: () => sirayla(async () => { await ornekOyunculariEkle(hamDepo); await ornekMaclariEkle(hamDepo, simdi()); await ornekSikayetEkle(hamDepo, simdi()); }).catch((e) => console.warn('Örnek oyuncular eklenemedi', e)) },
     turnuva: {
@@ -284,10 +286,6 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
     roller,
 
     doluSaatler: cekirdek.doluSaatler,
-    yansit: (liste) =>
-      sirayla(async () => {
-        for (const r of liste) if (JSON.stringify(await oku(r.id)) !== JSON.stringify(r)) await rezler.aktar(r);
-      }),
   };
   return { ...servis, hesap: ornekHesap({ depo: hamDepo, simdi, sirayla, roller, oyuncu: servis.oyuncu, ders: servis.ders, davet, rakip, turnuva: servis.turnuva.oyuncu, takip: takip.servis, dosyaSil }) };
 }

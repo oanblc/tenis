@@ -17,8 +17,8 @@ export default function TeklifTesis() {
   const simdi = useSimdi();
   const { veri, hata, yenile } = useVeri(`teklif-tesis:${telefon}:${rakip}`, async () => {
     const oyuncu = await rakipServisi.oyuncu(telefon, rakip);
-    // Maç teklifleri henüz sunucuda değildir; gerçek tesislerde teklif oluşturulamaz.
-    const tesisler = oyuncu ? (await tesisServisi.tesisler(EN_ERKEN_SAAT, profilIli(oyuncu))).filter((x) => !sunucuda(x.tesis.id)) : [];
+    // Örnek oyuncuyla yalnızca örnek tesislerde, gerçek oyuncuyla yalnızca gerçek tesislerde oynanabilir.
+    const tesisler = oyuncu ? (await tesisServisi.tesisler(EN_ERKEN_SAAT, profilIli(oyuncu))).filter((x) => sunucuda(x.tesis.id) === sunucuda(rakip)) : [];
     return { oyuncu, tesisler };
   });
   const o = veri?.oyuncu;

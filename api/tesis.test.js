@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { kimlik } from './kimlik.js';
-import { sahteKoleksiyon } from './sahteKoleksiyon.js';
+import { sahteKoleksiyon, sahteSosyal } from './sahteKoleksiyon.js';
 import { tesisIslemleri } from './tesis.js';
 import { uygulama } from './uygulama.js';
 
@@ -16,7 +16,7 @@ const GUN = '2026-12-29';
 
 async function kur({ yayin = true, ...ek } = {}) {
   const saat = { an: Date.parse('2026-12-28T10:00:00+03:00') };
-  const k = { tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon() };
+  const k = { tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon(), ...sahteSosyal() };
   const giden = [];
   const t = tesisIslemleri({ ...k, yoneticiler: [YONETICI.telefon], numaralar: [OYUNCU.telefon], gonder: async (no, m) => void giden.push([no, m]), simdi: () => saat.an });
   const id = await t.islem(SAHIP, 'panel.tesisEkle', [{ ...YENI, ...ek }]);

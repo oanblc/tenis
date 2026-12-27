@@ -40,15 +40,15 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
   const profiller = koleksiyon<Profil>(depo, 'profil');
   const teklifler = koleksiyon<Teklif>(depo, 'teklif');
   const maclar = koleksiyon<Mac>(depo, 'mac');
-  const kendi = async (telefon: string) => (await profiller.hepsi()).find((p) => p.telefon === telefon) ?? null;
+  const kendi = async (telefon: string) => (await profiller.hepsi({ kisi: telefon })).find((p) => p.telefon === telefon) ?? null;
   const engelVar = (a: Profil, b: Profil) => Boolean(a.engelli?.includes(b.id) || b.engelli?.includes(a.id));
   const bekliyor = (t: Teklif) => teklifDurumu(t, simdi()) === 'bekliyor';
   const arasinda = (t: Teklif, a: string, b: string) => (t.gonderen.no === a && t.alan.no === b) || (t.gonderen.no === b && t.alan.no === a);
   const kesisir = (a: TeklifYeri, b: TeklifYeri) => a.gun === b.gun && a.saat < bitisi(b) && b.saat < bitisi(a);
 
-  const macSayilari = async () => {
+  const macSayilari = async (kisi: string[]) => {
     const [sayi, ms] = [new Map<string, number>(), simdi()];
-    for (const m of await maclar.hepsi()) {
+    for (const m of await maclar.hepsi({ kisi })) {
       if (sonucDurumu(m, ms) !== 'onaylandi') continue;
       for (const tel of m.taraflar ? m.taraflar.map((k) => k.telefon) : [m.sahip.telefon, m.rakipTelefon]) if (tel) sayi.set(tel, (sayi.get(tel) ?? 0) + 1);
     }
@@ -57,7 +57,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
   };
   /** Kişinin paylaşabileceği kort ve turnuva maçları. Turnuva maçının kimliği "3-12" biçiminde olduğundan kort maçınınkiyle çakışmaz. */
   const ozetler = async (telefon: string) => {
-    const [kort, turnuva] = await Promise.all([maclar.hepsi(), turnuvaMaclari(telefon)]);
+    const [kort, turnuva] = await Promise.all([maclar.hepsi({ kisi: telefon }), turnuvaMaclari(telefon)]);
     return [...kort.map((m) => macOzeti(m, telefon, simdi())), ...turnuva.map((m) => turnuvaMaciOzeti(m, telefon))].filter((x) => x !== null);
   };
   /** Bakan kişinin görebildiği profil: kendisininki ya da engel bulunmayan açık bir profil. */
@@ -67,7 +67,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
   };
   /** Adının gösterilmesini kabul etmemiş veya bakan kişiyle engelli olan rakip adsız yazılır. */
   const adlandir = async (liste: Awaited<ReturnType<typeof ozetler>>, ben: Profil | null): Promise<PaylasilanMac[]> => {
-    const kisiler = await profiller.hepsi();
+    const kisiler = await profiller.hepsi({ kisi: liste.flatMap((x) => x.rakip.telefon ?? []) });
     return liste.map((x) => {
       const r = x.rakip.telefon ? kisiler.find((k) => k.telefon === x.rakip.telefon) : undefined;
       return { ...x.ozet, rakip: r && profilAcik(r) && !(ben && engelVar(ben, r)) ? kisaAd(r.ad) : null };
@@ -85,7 +85,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
 
   /** Kişinin gönderdikleri geri çekilmiş, aldıkları reddedilmiş sayılır. */
   const kapat = async (no: string, digeri?: string) => {
-    for (const t of await teklifler.hepsi()) if (bekliyor(t) && (digeri ? arasinda(t, no, digeri) : [t.gonderen.no, t.alan.no].includes(no))) await teklifler.yaz({ ...t, durum: t.gonderen.no === no ? 'geri' : 'ret' });
+    for (const t of await teklifler.hepsi({ no })) if (bekliyor(t) && (digeri ? arasinda(t, no, digeri) : [t.gonderen.no, t.alan.no].includes(no))) await teklifler.yaz({ ...t, durum: t.gonderen.no === no ? 'geri' : 'ret' });
   };
 
   const servis: RakipServisi = {
@@ -103,12 +103,15 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
         else await profiller.ekle((id) => ({ id, ...bilgi }));
       }),
     async oyuncular(telefon) {
-      const [ben, liste, sayilar] = await Promise.all([kendi(telefon), profiller.hepsi(), macSayilari()]);
-      return ben && ben.yonetim?.tur !== 'kapali' ? liste.filter((p) => p.id !== ben.id && ayniIl(profilIli(p), profilIli(ben)) && profilAcik(p) && !engelVar(ben, p)).map((p) => kart(p, sayilar)) : [];
+      const ben = await kendi(telefon);
+      if (!ben || ben.yonetim?.tur === 'kapali') return [];
+      const liste = (await profiller.hepsi({ il: profilIli(ben) })).filter((p) => p.id !== ben.id && ayniIl(profilIli(p), profilIli(ben)) && profilAcik(p) && !engelVar(ben, p));
+      const sayilar = await macSayilari(liste.map((p) => p.telefon));
+      return liste.map((p) => kart(p, sayilar));
     },
     async oyuncu(telefon, no) {
-      const [ben, p, sayilar] = await Promise.all([kendi(telefon), profiller.oku(no), macSayilari()]);
-      return ben && p && p.id !== ben.id && profilAcik(p) && !engelVar(ben, p) ? kart(p, sayilar) : null;
+      const [ben, p] = await Promise.all([kendi(telefon), profiller.oku(no)]);
+      return ben && p && p.id !== ben.id && profilAcik(p) && !engelVar(ben, p) ? kart(p, await macSayilari([p.telefon])) : null;
     },
     async paylasilanMaclar(telefon, no) {
       const g = await gorunenProfil(telefon, no);
@@ -160,7 +163,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
 
     teklifEt: (kisi, { rakipNo, secim, paylasim, mesaj }) =>
       sirayla(async () => {
-        const [ben, rakip, hepsi] = await Promise.all([kendi(kisi.telefon), profiller.oku(rakipNo), teklifler.hepsi()]);
+        const [ben, rakip, hepsi] = await Promise.all([kendi(kisi.telefon), profiller.oku(rakipNo), teklifler.hepsi({ kisi: kisi.telefon })]);
         const ms = simdi();
         if (!ben) throw hata('Maç teklif edebilmek için oyuncu profili oluşturmanız gerekmektedir.');
         if (ben.yonetim?.tur === 'kapali') throw hata('Oyuncu profiliniz platform yönetimi tarafından kapatıldığı için maç teklif edemezsiniz.');
@@ -183,7 +186,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
         }));
         return id;
       }),
-    teklifler: async (telefon) => (await teklifler.hepsi()).reverse().map((t) => gorunen(t, telefon)).filter((t) => t !== null),
+    teklifler: async (telefon) => (await teklifler.hepsi({ kisi: telefon })).reverse().map((t) => gorunen(t, telefon)).filter((t) => t !== null),
     async teklif(telefon, id) {
       const t = await teklifler.oku(id);
       return t && gorunen(t, telefon);
@@ -216,7 +219,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
         await rakipEkle(r.id, { telefon: alan.telefon, ad: alan.ad });
         await teklifler.yaz({ ...t, durum: 'kabul', rezId: r.id });
         // İki oyuncunun aynı saat için gönderdiği diğer teklifler geçerliliğini yitirir.
-        for (const x of await teklifler.hepsi()) if (x.id !== id && bekliyor(x) && [gonderen.no, alan.no].includes(x.gonderen.no) && kesisir(x, t)) await teklifler.yaz({ ...x, durum: 'geri' });
+        for (const x of await teklifler.hepsi({ no: [gonderen.no, alan.no] })) if (x.id !== id && bekliyor(x) && [gonderen.no, alan.no].includes(x.gonderen.no) && kesisir(x, t)) await teklifler.yaz({ ...x, durum: 'geri' });
       }),
   };
   return { servis, teklifleriKapat: (no) => kapat(no) };

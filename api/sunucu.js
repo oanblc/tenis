@@ -3,9 +3,11 @@ import { MongoClient } from 'mongodb';
 import { ayarOku } from './ayar.js';
 import { depo } from './depo.js';
 import { OTURUM_MS, YONETIM_MS, kimlik, kimlikDizinleri } from './kimlik.js';
+import { kayitDizinleri } from './kayitlar.js';
 import { medya } from './medya.js';
 import { netgsm } from './netgsm.js';
 import { tesisDizinleri, tesisIslemleri } from './tesis.js';
+import { telefonBildirimi } from './telefonBildirimi.js';
 import { uygulama } from './uygulama.js';
 import { gunlukYedek } from './yedek.js';
 import { yonetim, yonetimDizinleri } from './yonetim.js';
@@ -24,9 +26,15 @@ await kimlikDizinleri(hesaplar);
 const gonder = ayar.sms && netgsm(ayar.sms).gonder;
 const kayitlar = { tesisler: db.collection('tesis'), rezervasyonlar: db.collection('rezervasyon'), kapatmalar: db.collection('kapatma'), kilitler: db.collection('kilit') };
 await tesisDizinleri(kayitlar);
+const sosyal = {
+  maclar: db.collection('mac'), teklifler: db.collection('teklif'), profiller: db.collection('profil'), takipler: db.collection('takip'), sikayetler: db.collection('sikayet'),
+  bildirimler: db.collection('bildirim'), degerler: db.collection('deger'), cihazlar: db.collection('cihaz'),
+};
+await kayitDizinleri(sosyal);
+const gonderim = telefonBildirimi({ ...sosyal, oturumlar: hesaplar.oturumlar, tesisler: kayitlar.tesisler });
 // Yöneticinin panele girebilmesi için numarasına kod gönderilebilmelidir.
 const numaralar = [...new Set([...ayar.numaralar, ...ayar.yoneticiler])];
-const t = tesisIslemleri({ ...kayitlar, yoneticiler: ayar.yoneticiler, numaralar, gonder });
+const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, yoneticiler: ayar.yoneticiler, numaralar, gonder });
 const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar, yoneticiler: ayar.yoneticiler, gonder });
 const islemKayitlari = db.collection('islemkaydi');
 await yonetimDizinleri({ kayitlar: islemKayitlari });
@@ -56,6 +64,13 @@ async function bakim() {
 }
 await bakim();
 setInterval(bakim, 3_600_000);
+
+/** Önceki tur bitmeden yenisi başlamaz. */
+async function hatirlatmalar() {
+  await t.hatirlat().catch((e) => console.error(`Hatırlatmalar gönderilemedi: ${e.message}`));
+  setTimeout(hatirlatmalar, 60_000);
+}
+void hatirlatmalar();
 
 const sunucu = uygulama({ kimlik: k, tesisler: t, yonetim: panel, medya: m, durum, anahtar: ayar.anahtar });
 sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${numaralar.length} numara, ${ayar.yoneticiler.length} yönetici` : 'bilgiler tanımlı değil'}`));

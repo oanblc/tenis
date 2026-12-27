@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { YONETIM_MS, kimlik } from './kimlik.js';
-import { sahteKoleksiyon } from './sahteKoleksiyon.js';
+import { sahteKoleksiyon, sahteSosyal } from './sahteKoleksiyon.js';
 import { tesisIslemleri } from './tesis.js';
 import { uygulama } from './uygulama.js';
 import { aramaKalibi, raporla, yonetim } from './yonetim.js';
@@ -17,7 +17,7 @@ async function kur(t) {
   const giden = [], yoneticiler = [YONETICI];
   const kisiler = sahteKoleksiyon([[SAHIP, 'Selin Ak'], [OYUNCU, 'İrem Işık'], [YONETICI, 'Ece Su']].map(([telefon, ad]) => ({ _id: `k-${telefon.at(-1)}`, telefon, ad, kayit: new Date(saat.an) })), ['_id', 'telefon']);
   const oturumlar = sahteKoleksiyon(), kodlar = sahteKoleksiyon(), kayitlar = sahteKoleksiyon();
-  const kay = { tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon() };
+  const kay = { tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon(), ...sahteSosyal() };
   const tes = tesisIslemleri({ ...kay, yoneticiler, simdi });
   const k = kimlik({ kisiler, oturumlar, kodlar, tesisler: tes, gizli: 'g', numaralar: [YONETICI, OYUNCU], yoneticiler, simdi, uret: () => '482913', gonder: async (no) => void giden.push(no) });
   const y = yonetim({ kisiler, oturumlar, ...kay, kayitlar, tesisIslem: tes.islem, oturumMs: 90 * 864e5, simdi });
@@ -91,7 +91,7 @@ test('tesis panelden yayımlanır, düzeltmeye gönderilir ve her işlem kaydedi
   assert.deepEqual([o.bekleyen, o.yayinda, o.kisi, o.yeniKisi, o.gunler.length], [1, 0, 3, 3, 30]);
   assert.equal(o.bekleyenler[0].ad, 'Deneme Tenis');
   await islem('tesisOnayla', id);
-  assert.equal(await islem('bekleyen'), 0);
+  assert.deepEqual(await islem('bekleyen'), { tesisler: 0, sikayetler: 0 });
   assert.equal((await tes.islem({ telefon: OYUNCU }, 'tesis.tesisler', [])).length, 1);
   assert.equal((await islem('duzeltmeIste', id, 'a')).kod, 409);
   await islem('duzeltmeIste', id, 'Adresi tamamlayınız');

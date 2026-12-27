@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useOturum } from '@/giris/oturum';
+import { sunucuda } from '@/sunucu/kimlik';
 import { TeklifSatiri } from '@/rakip/TeklifSatiri';
 import { seviyeAdi, teklifDurumu, uygunOyuncular, vakitYaz, type OyuncuKarti, type OyuncuProfili } from '@/rakip/kurallar';
 import { Bolum, Bolumler, Cipler, KayitSatiri, SatirDugme } from '@/tasarim/form';
@@ -69,6 +70,7 @@ export default function RakipBul() {
 
 const YAKIN = 'yakin';
 function Oyuncular({ profil, liste, profile }: { profil: OyuncuProfili; liste: OyuncuKarti[]; profile: () => void }) {
+  const gercek = Boolean(useOturum().kullanici?.sunucu);
   const [yakin, setYakin] = useState(true);
   const [semt, setSemt] = useState<string | null>(null);
   if (profil.yonetim?.tur === 'kapali') return <Durum simge="kapali" baslik="Oyuncu profiliniz kapatıldı" metin="Platform yönetiminin kararı nedeniyle maç teklifi gönderemez ve alamazsınız." dugme="Açıklamayı görüntüle" bas={profile} />;
@@ -89,11 +91,11 @@ function Oyuncular({ profil, liste, profile }: { profil: OyuncuProfili; liste: O
       ) : (
         <Bolum ad={`${sonuc.length} oyuncu`}>
           {sonuc.map((o) => (
-            <SatirDugme key={o.no} kisi ad={o.ad} etiket={{ ad: seviyeAdi(o.seviye) }} not={`${o.semtler.join(', ')}\n${vakitYaz(o.vakitler)}`} bas={() => router.push({ pathname: '/oyuncu/[no]', params: { no: o.no } })} />
+            <SatirDugme key={o.no} kisi ad={o.ad} etiket={{ ad: seviyeAdi(o.seviye) }} not={`${gercek && !sunucuda(o.no) ? 'Örnek, ' : ''}${o.semtler.join(', ')}\n${vakitYaz(o.vakitler)}`} bas={() => router.push({ pathname: '/oyuncu/[no]', params: { no: o.no } })} />
           ))}
         </Bolum>
       )}
-      <GelistirmeNotu metin="Geliştirme sürümü: oyuncular örnektir ve teklifleri kendiliğinden yanıtlamaz. Mert Can'a gönderilen teklif, Hesabım sayfasındaki örnek hesaplardan yanıtlanabilir." />
+      <GelistirmeNotu metin={gercek ? 'Geliştirme sürümü: “Örnek” yazan oyuncular gerçek değildir ve teklifleri yanıtlamaz' : "Geliştirme sürümü: oyuncular örnektir ve teklifleri kendiliğinden yanıtlamaz. Mert Can'a gönderilen teklif, Hesabım sayfasındaki örnek hesaplardan yanıtlanabilir."} />
     </View>
   );
 }

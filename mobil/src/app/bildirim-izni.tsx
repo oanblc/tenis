@@ -3,6 +3,7 @@ import { Linking, View } from 'react-native';
 import { geriGit } from '@/tasarim/geri';
 import { useOturum } from '@/giris/oturum';
 import type { Gorunum } from '@/giris/servis';
+import { telefonaGonderilir, telefonuKaydet } from '@/bildirim/telefon';
 import { bildirimIzniVar } from '@/izin/cihaz';
 import { useIslem } from '@/rezervasyon/islem';
 import { Liste } from '@/tasarim/grup';
@@ -36,7 +37,10 @@ export default function BildirimIzni() {
   const { kullanici, gorunum } = useOturum();
   const { bekliyor, hata, calistir } = useIslem();
   if (!kullanici) return null;
-  const yaz = (izin: 'verildi' | 'ertelendi') => calistir(() => bildirimServisi.izinYaz(kullanici.telefon, izin), geriGit, izin === 'verildi' ? 'Bildirim tercihiniz kaydedildi.' : undefined);
+  const yaz = (izin: 'verildi' | 'ertelendi') => calistir(async () => {
+    await bildirimServisi.izinYaz(kullanici.telefon, izin);
+    void telefonuKaydet(kullanici.telefon).catch(() => {});
+  }, geriGit, izin === 'verildi' ? 'Bildirim tercihiniz kaydedildi.' : undefined);
   const izinVer = async () => {
     if (await bildirimIzniVar(true)) return yaz('verildi');
     sor('Bildirim izni kapalı', 'Bildirim gönderebilmemiz için telefonunuzun ayarlarından izin vermeniz gerekmektedir.', [
@@ -59,7 +63,7 @@ export default function BildirimIzni() {
       <Liste>
         {ORNEKLER[gorunum].map(([simge, ad, not]) => <KayitSatiri key={ad} simge={simge} ad={ad} not={not} />)}
       </Liste>
-      <GelistirmeNotu metin="Geliştirme sürümü: tercihiniz kaydedilir, telefona bildirim gönderilmez" />
+      {!telefonaGonderilir && <GelistirmeNotu metin="Geliştirme sürümü: tercihiniz kaydedilir, telefona bildirim gönderilmez" />}
     </Adim>
   );
 }

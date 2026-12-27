@@ -1,3 +1,4 @@
+import type { Koleksiyon } from '@/rezervasyon/koleksiyon';
 import { GirisHatasi, type GirisServisi, type HataTuru, type Kullanici, type Roller } from './servis';
 import type { SmsHizmeti } from './smsIstemcisi';
 
@@ -6,7 +7,12 @@ export const TEKRAR_SANIYE = 60;
 const GECERLI_MS = 3 * 60_000;
 const EN_COK_DENEME = 5;
 
-export type Depo = { oku(anahtar: string): Promise<string | null>; yaz(anahtar: string, deger: string): Promise<void> };
+export type Depo = {
+  oku(anahtar: string): Promise<string | null>;
+  yaz(anahtar: string, deger: string): Promise<void>;
+  /** Sunucuda kayıtlar veritabanı koleksiyonlarında durur. */
+  koleksiyon?<T extends { id: string }>(ad: string): Koleksiyon<T>;
+};
 
 const KOD_HATASI = {
   'suresi-doldu': 'Doğrulama kodunun süresi dolmuştur. Lütfen yeni kod talep ediniz.',

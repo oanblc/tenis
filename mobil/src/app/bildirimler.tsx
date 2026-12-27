@@ -1,7 +1,8 @@
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { geriGit } from '@/tasarim/geri';
+import { bildirimSayfasiniAc } from '@/bildirim/ac';
 import { BILDIRIM, SAKLAMA_GUN, gunlereAyir, saatDakika, type Bildirim } from '@/bildirim/kurallar';
 import { useBildirimler } from '@/bildirim/Zil';
 import { useOturum } from '@/giris/oturum';
@@ -12,9 +13,6 @@ import { SimgeKutu } from '@/tasarim/simge';
 import { renk, yazi } from '@/tasarim/tema';
 import { bildirimServisi, useSimdi, useVeri } from '@/tesis/veri';
 
-/** Sekmeler geri yığınında zaten bulunur; üst üste açılmaz. */
-const SEKMELER = ['/rezervasyonlar', '/dersler', '/panel', '/panel/dersler', '/antrenor'];
-
 export default function Bildirimler() {
   const simdi = useSimdi();
   const { kullanici } = useOturum();
@@ -23,8 +21,7 @@ export default function Bildirimler() {
   const { veri: ayar } = useVeri(`bildirim-ayar:${telefon}`, () => bildirimServisi.ayar(telefon));
   const ac = (b: Bildirim) => {
     bildirimServisi.okundu(hedef, b.id).catch(() => {}); // Okundu bilgisi yazılamazsa sayfa yine açılır.
-    if (SEKMELER.includes(b.yol)) router.dismissTo(b.yol as Href);
-    else router.push(b.yol as Href);
+    bildirimSayfasiniAc(b.yol);
   };
   return (
     <Adim baslik="Bildirimler" aciklama={veri?.length ? `Son ${SAKLAMA_GUN} günün bildirimleri` : ''} geri={geriGit}>
