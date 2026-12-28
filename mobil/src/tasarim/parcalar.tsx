@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ComponentRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -43,7 +43,7 @@ export function Ikincil({ ad, bas, simge, tehlikeli = false, tekSatir = false }:
   );
 }
 
-export const MetinAlani = gruplanir(function MetinAlani({ ad, ...giris }: { ad: string } & ComponentProps<typeof TextInput>) {
+export const MetinAlani = gruplanir(function MetinAlani({ ad, ...giris }: { ad: string; ref?: Ref<ComponentRef<typeof TextInput>> } & ComponentProps<typeof TextInput>) {
   const grupta = useGrupta();
   return (
     <View style={[s.alan, grupta && { borderRadius: 0, backgroundColor: 'transparent' }]}>
@@ -59,7 +59,7 @@ function Gecis({ yon }: { yon: 'ust' | 'alt' }) {
   return <View pointerEvents="none" style={[s.gecis, ust ? { top: 0, height: 12 } : { top: -20, height: 20 }, { experimental_backgroundImage: `linear-gradient(to ${ust ? 'bottom' : 'top'}, rgba(241,241,243,1), rgba(241,241,243,0))` }]} />;
 }
 
-type AdimOzelligi = { baslik: string; aciklama: string; geri?: () => void; children: ReactNode; alt?: ReactNode; /** Başlığın üstünde gösterilir. */ ust?: ReactNode; /** Başlığın solunda gösterilir; kişi sayfaları içindir. */ sol?: ReactNode; /** Başlığın sağında gösterilir. */ sag?: ReactNode };
+type AdimOzelligi = { baslik: string; aciklama: string; geri?: () => void; children: ReactNode; alt?: ReactNode; /** Başlığın üstünde gösterilir. */ ust?: ReactNode; /** Başlığın solunda gösterilir; kişi sayfaları içindir. */ sol?: ReactNode; /** Başlığın sağında gösterilir. */ sag?: ReactNode; /** Sayfayı kaydırmak için; adimAdim.ts. */ kaydirici?: RefObject<ComponentRef<typeof ScrollView> | null> };
 
 /** Konum ve tarih gibi kısa satırlar başlığın hemen altına yazılır; açıklama cümleleri içeriğin başında kalır. */
 function ayir(aciklama: string): [kisa: string, uzun: string] {
@@ -71,13 +71,13 @@ function ayir(aciklama: string): [kisa: string, uzun: string] {
 }
 
 /** Sayfaların ortak iskeleti: geri düğmesiyle aynı satırda başlık ve klavyenin üstünde duran düğme. */
-export function Adim({ baslik, aciklama, geri, children, alt, ust, sol, sag }: AdimOzelligi) {
+export function Adim({ baslik, aciklama, geri, children, alt, ust, sol, sag, kaydirici }: AdimOzelligi) {
   const kenar = useSafeAreaInsets();
   const klavyeAcik = useKlavye() > 0;
   const altBosluk = useAltBosluk();
   // Klavye açıkken alttaki tuşları ve çizgiyi klavye kaplar.
   const dugmeAlti = klavyeAcik ? 12 : altBosluk;
-  const { cerceve, cerceveOlaylari, kaydirma } = useAlaniGoster(klavyeAcik);
+  const { cerceve, cerceveOlaylari, kaydirma } = useAlaniGoster(klavyeAcik, kaydirici);
   // Android'de kayan içerik tuşların altından geçmesin; sekme sayfalarında bu alanı alt menü kaplar.
   const tuslar = ANDROID && !alt && geri && !klavyeAcik ? kenar.bottom : 0;
   const icerikAlti = ANDROID ? 24 : Math.max(kenar.bottom, 24);

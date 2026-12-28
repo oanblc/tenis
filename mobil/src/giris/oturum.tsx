@@ -20,6 +20,8 @@ export const ORNEK_HESAPLAR = [
   { telefon: '5550000099', ad: 'Ece Duman, platform yöneticisi' },
 ];
 
+export const ORNEK_HESAP = 'Geliştirme sürümü: Örnek hesap kullanıyorsunuz. Maçlarınız yalnızca bu telefonda kalır ve web sitesinde görünmez. Sunucuya bağlanmak için oturumu kapatıp kendi numaranızla giriş yapınız.';
+
 const depo = { oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync };
 // Sahte servis yayın sürümüne sızarsa herkes 123456 ile girerdi; orada yalnızca sunucu kullanılır.
 const servis: GirisServisi = apiServisi({

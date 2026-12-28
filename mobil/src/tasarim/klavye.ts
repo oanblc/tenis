@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { Keyboard, Platform, TextInput, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from 'react-native';
 
 /** Açık klavyenin yüksekliği; klavye kapalıyken sıfırdır. */
@@ -27,8 +27,9 @@ const SON = 600;
  * Klavye açıkken yazılan alanı görünür tutar. Klavye açıldığında sayfa, alanın altındaki içeriği de gösterecek kadar
  * yukarı kayar; sonraki alana geçildiğinde yalnızca alan görünmüyorsa kayar.
  */
-export function useAlaniGoster(acik: boolean) {
-  const kaydirici = useRef<ComponentRef<typeof ScrollView>>(null);
+export function useAlaniGoster(acik: boolean, disKaydirici?: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const icKaydirici = useRef<ComponentRef<typeof ScrollView>>(null);
+  const kaydirici = disKaydirici ?? icKaydirici;
   const cerceve = useRef<ComponentRef<typeof View>>(null);
   const olcu = useRef({ konum: 0, gorunen: 0, toplam: 0 });
   // Arkada açık kalan sayfalar da klavyeyi duyar; yalnızca yazılan alanın bulunduğu sayfa kayar.

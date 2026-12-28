@@ -3,12 +3,12 @@ import { router } from 'expo-router';
 
 import { Avatar, Bolum, SatirDugme } from '@/tasarim/form';
 import { sor } from '@/tasarim/Popup';
-import { Adim, Ikincil } from '@/tasarim/parcalar';
+import { Adim, GelistirmeNotu, Ikincil } from '@/tasarim/parcalar';
 import { renk } from '@/tasarim/tema';
 import { useVeri } from '@/tesis/veri';
 
 import { Gorunumler } from './Gorunumler';
-import { useOturum } from './oturum';
+import { ORNEK_HESAP, useOturum } from './oturum';
 import { telefonBicimle } from './telefon';
 
 /** Dört görünümün ortak hesap sayfası. */
@@ -34,6 +34,7 @@ export function HesapSayfasi({ gorev, satirlar, children }: { gorev?: string; /*
       </Bolum>
       <Gorunumler />
       <Ikincil ad="Oturumu kapat" simge="cikis" bas={cikSor} />
+      {!kullanici.sunucu && <GelistirmeNotu metin={ORNEK_HESAP} />}
     </Adim>
   );
 }

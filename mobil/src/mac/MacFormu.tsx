@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { TextInput, View } from 'react-native';
 
-import { useOturum } from '@/giris/oturum';
+import { ORNEK_HESAP, useOturum } from '@/giris/oturum';
 import { islemHatasi, useIslem } from '@/rezervasyon/islem';
 import type { Kisi } from '@/rezervasyon/kurallar';
+import { useAdimAdim } from '@/tasarim/adimAdim';
 import { sormadanCik, useDegisti } from '@/tasarim/ayrilma';
 import { AcKapa, Bolum, Cipler, SecimListesi } from '@/tasarim/form';
 import { geriGit } from '@/tasarim/geri';
-import { Adim, AnaDugme, Hata, MetinAlani } from '@/tasarim/parcalar';
+import { Adim, AnaDugme, GelistirmeNotu, Hata, MetinAlani } from '@/tasarim/parcalar';
 import { bildir } from '@/tasarim/Popup';
 import { macServisi } from '@/tesis/veri';
 import { YAYIN_ACIKLAMASI } from '@/yayin/YayinTercihi';
@@ -34,6 +36,8 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
   useDegisti(a);
   const [yayin, setYayin] = useState(false);
   const degis = (yeni: Partial<typeof a>) => setA((x) => ({ ...x, ...yeni }));
+  const { kaydirici, yer, gec } = useAdimAdim<'bicim' | 'servis' | 'yayin'>();
+  const yerAlani = useRef<ComponentRef<typeof TextInput>>(null);
   const { bekliyor, hata, calistir } = useIslem();
   /** Yazılan ad önceliklidir. */
   const rakip = a.rakip ?? (hazirRakip && adlar.length === 1 ? adlar[0].slice(0, 40) : '');
@@ -50,6 +54,7 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
       baslik="Maçı başlat"
       aciklama="Skoru siz girebilir veya maç başladıktan sonra başka birine yetki verebilirsiniz."
       geri={geriGit}
+      kaydirici={kaydirici}
       alt={
         <>
           <Hata metin={hata} />
@@ -58,17 +63,18 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
       }>
       {ust}
       <Bolum ad={yerSor ? 'Rakip ve yer' : 'Rakip'} not="Çiftler maçında iki oyuncunun adını birlikte yazabilirsiniz.">
-        <MetinAlani ad="Rakibin adı" value={rakip} onChangeText={(ad) => degis({ rakip: ad })} maxLength={40} autoCapitalize="words" autoCorrect={false} />
-        {adlar.length > 0 && <Cipler secenekler={adlar.map((ad) => ({ deger: ad, ad }))} secili={[rakip]} sec={(ad) => degis({ rakip: ad.slice(0, 40) })} />}
-        {yerSor && <MetinAlani ad="Tesis veya kort (isteğe bağlı)" value={a.yer} onChangeText={(yer) => degis({ yer })} maxLength={40} autoCapitalize="words" autoCorrect={false} />}
+        <MetinAlani ad="Rakibin adı" value={rakip} onChangeText={(ad) => degis({ rakip: ad })} maxLength={40} autoCapitalize="words" autoCorrect={false} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => (yerSor ? yerAlani.current?.focus() : gec('bicim'))} />
+        {adlar.length > 0 && <Cipler secenekler={adlar.map((ad) => ({ deger: ad, ad }))} secili={[rakip]} sec={(ad) => { degis({ rakip: ad.slice(0, 40) }); gec('bicim'); }} />}
+        {yerSor && <MetinAlani ref={yerAlani} ad="Tesis veya kort (isteğe bağlı)" value={a.yer} onChangeText={(ad) => degis({ yer: ad })} maxLength={40} autoCapitalize="words" autoCorrect={false} returnKeyType="next" onSubmitEditing={() => gec('bicim')} />}
       </Bolum>
-      <Bolum ad="Maç biçimi">
-        <SecimListesi secenekler={FORMATLAR} secili={a.format} sec={(format) => degis({ format })} />
-      </Bolum>
-      <Bolum ad="İlk servis">
-        <OyuncuSec adlar={[kullanici.ad, rakip.trim() || 'Rakip']} secili={a.ilkServis} sec={(ilkServis) => degis({ ilkServis })} />
-      </Bolum>
-      <AcKapa ad="Skoru yayınla" not={YAYIN_ACIKLAMASI} acik={yayin} degis={setYayin} />
+      <View {...yer('bicim')}><Bolum ad="Maç biçimi">
+        <SecimListesi secenekler={FORMATLAR} secili={a.format} sec={(format) => { degis({ format }); gec('servis'); }} />
+      </Bolum></View>
+      <View {...yer('servis')}><Bolum ad="İlk servis">
+        <OyuncuSec adlar={[kullanici.ad, rakip.trim() || 'Rakip']} secili={a.ilkServis} sec={(ilkServis) => { degis({ ilkServis }); gec('yayin'); }} />
+      </Bolum></View>
+      <View {...yer('yayin')}><AcKapa ad="Skoru yayınla" not={YAYIN_ACIKLAMASI} acik={yayin} degis={setYayin} /></View>
+      {!kullanici.sunucu && <GelistirmeNotu metin={ORNEK_HESAP} />}
     </Adim>
   );
 }
