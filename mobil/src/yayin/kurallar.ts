@@ -1,7 +1,7 @@
 import { SILINEN_AD } from '@/giris/hesap';
 import { acikSetler, formatAdi, macDurumu, macSaati, skorHesapla, sonucDurumu, type Mac } from '@/mac/kurallar';
 import { galip } from '@/mac/sirali';
-import { kisaAd } from '@/rakip/kurallar';
+import { kisaAd, profilAcik, profilIli, seviyeAdi, type ProfilBilgisi } from '@/rakip/kurallar';
 import { RAKIP_GIZLI } from '@/rakip/paylasim';
 import { gunParcala, saatYaz, trSimdi } from '@/tesis/saat';
 import type { Gun, Tesis } from '@/tesis/tipler';
@@ -23,6 +23,8 @@ export type YayinMaci = {
   id: string;
   durum: YayinDurumu;
   oyuncular: [string, string];
+  /** Skorunu kendisi yayınlayan ve profili açık olan oyuncunun profil numarası. */
+  profiller?: [string | null, string | null];
   setler: [number, number][];
   /** Yalnızca sayı sayı takip edilen ve süren maçta. */
   puan: [string, string] | null;
@@ -38,6 +40,8 @@ export type YayinMaci = {
   not: string;
   turnuva?: { id: string; ad: string };
 };
+/** Web sitesinde herkese gösterilen profil; oynadığı ilçeler ve uygun olduğu zamanlar yalnızca uygulamada, diğer oyunculara gösterilir. */
+export type YayinProfili = { no: string; ad: string; seviye: string; sehir: string; tanitim: string };
 export type YayinTurnuvasi = { id: string; ad: string; tesisAd: string; sehir: string; tarih: string; durum: TurnuvaDurumu; durumAd: string; kategoriler: string[] };
 export type YayinGrubu = { ad: string; tablo: { ad: string; oynanan: number; galibiyet: number; oyunFarki: number; cikar: boolean }[]; maclar: YayinMaci[] };
 export type YayinTurnuvaAyrintisi = YayinTurnuvasi & { kategoriSonuclari: { ad: string; gruplar: YayinGrubu[]; eleme: { ad: string; maclar: YayinMaci[] }[] }[] };
@@ -50,8 +54,9 @@ export const oynayanlar = (m: Pick<Mac, 'taraflar' | 'sahip' | 'rakipTelefon'>):
   m.taraflar ? [m.taraflar[0].telefon, m.taraflar[1].telefon] : [m.sahip.telefon, m.rakipTelefon];
 
 /** Yalnızca yayına izin veren oyuncunun adı yazılır; hiçbiri izin vermediyse maç yayınlanmaz. */
-export function yayinMaci(m: Mac, ms: number): YayinMaci | null {
-  const izin = oynayanlar(m).map((t) => Boolean(t && m.yayin?.includes(t)));
+export function yayinMaci(m: Mac, ms: number, profilNo: (telefon: string) => string | null = () => null): YayinMaci | null {
+  const numaralar = oynayanlar(m);
+  const izin = numaralar.map((t) => Boolean(t && m.yayin?.includes(t)));
   if (!izin.some(Boolean)) return null;
   const durum = macDurumu(m, ms);
   const sonuc = sonucDurumu(m, ms);
@@ -60,9 +65,11 @@ export function yayinMaci(m: Mac, ms: number): YayinMaci | null {
   const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
   const adlar = m.taraflar ? m.taraflar.map((k) => k.ad) : [m.sahip.ad, m.rakip];
   const devam = durum === 'devam';
+  const profiller = numaralar.map((t, i) => (t && izin[i] ? profilNo(t) : null)) as [string | null, string | null];
   return {
     id: m.id, durum: devam ? 'devam' : 'bitti',
     oyuncular: adlar.map((ad, i) => (izin[i] ? yayinAdi(ad) : RAKIP_GIZLI)) as [string, string],
+    ...(profiller.some(Boolean) ? { profiller } : {}),
     setler: acikSetler(skor), puan: devam ? skor.puan : null, servis: devam ? skor.servis : null, kazanan: devam ? null : galip(m),
     bicim: formatAdi(m.format),
     // Serbest maçın yerini oyuncu kendisi yazar; ev adresi olabileceği için yayınlanmaz.
@@ -71,6 +78,9 @@ export function yayinMaci(m: Mac, ms: number): YayinMaci | null {
     not: devam ? '' : sonuc === 'onaylandi' ? 'Rakip onayladı' : 'Rakip onayı yok',
   };
 }
+
+export const yayinProfili = (p: ProfilBilgisi & { id: string; ad: string; yonetim?: Parameters<typeof profilAcik>[0]['yonetim'] }): YayinProfili | null =>
+  profilAcik(p) ? { no: p.id, ad: yayinAdi(p.ad), seviye: seviyeAdi(p.seviye), sehir: profilIli(p), tanitim: p.tanitim } : null;
 
 /** Tesisin yayınlamayı seçtiği, iptal edilmemiş turnuva. */
 export const turnuvaYayinda = (t: Turnuva, tesis: Pick<Tesis, 'yayinda'> | null) => Boolean(t.webde && !t.iptal && tesis && tesis.yayinda !== false);

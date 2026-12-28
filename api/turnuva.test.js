@@ -101,6 +101,31 @@ test('herkese açık skorlar yalnızca izin verilen maç ve adı gösterir', asy
   assert.deepEqual(await liste(), []);
 });
 
+test('yayındaki oyuncunun açık profili herkese sınırlı bilgiyle gösterilir', async () => {
+  const { is, t, saat } = await kur();
+  const PROFIL = { seviye: 3, sehir: 'Adana', semtler: ['Çukurova'], vakitler: ['ici-aksam'], tanitim: 'Toprak kort severim', gorunur: true };
+  const mac = await is(ADA, 'mac.serbestBaslat', { rakip: CAN.ad, format: 'kisa', ilkServis: 0, yer: 'Ev' });
+  await is(CAN, 'mac.katil', (await is(ADA, 'mac.mac', mac)).yonetim.kod);
+  await is(ADA, 'mac.rakipBelirle', mac, 0);
+  for (const x of [ADA, CAN]) await is(x, 'rakip.profilKaydet', PROFIL);
+  const no = (await is(ADA, 'rakip.profil')).no;
+  const canNo = (await is(CAN, 'rakip.profil')).no;
+  const bak = async (n) => { saat.an += 5_000; return t.canli.oyuncu(n); };
+  const ilk = async () => { saat.an += 5_000; return (await t.canli.liste()).maclar[0]; };
+  assert.equal(await bak(no), null, 'yayında maçı yokken');
+  await is(ADA, 'mac.yayinla', mac, true);
+  assert.deepEqual((await ilk()).profiller, [no, null]);
+  assert.deepEqual(await bak(no), { no, ad: 'Ada A.', seviye: 'Orta', sehir: 'Adana', tanitim: 'Toprak kort severim' });
+  assert.equal(await bak(canNo), null, 'skoru yayınlamayan rakip');
+  await is(ADA, 'rakip.profilKaydet', { ...PROFIL, gorunur: false });
+  assert.equal(await bak(no), null, 'kapalı profil');
+  assert.equal((await ilk()).profiller, undefined);
+  await is(ADA, 'rakip.profilKaydet', PROFIL);
+  await is(ADA, 'mac.yayinla', mac, false);
+  assert.equal(await bak(no), null, 'yayından kaldırılınca');
+  for (const n of ['x', 's-0000000000000000']) assert.equal(await bak(n), null);
+});
+
 test('canlı skor uçları oturumsuz ve her siteden okunur, yayında olmayan turnuva görünmez', async () => {
   const s = await programli();
   const { is, id, no, t } = s;
@@ -115,7 +140,7 @@ test('canlı skor uçları oturumsuz ve her siteden okunur, yayında olmayan tur
     const [, a] = await iste(`/canli/turnuva/${no}`);
     assert.equal(a.kategoriSonuclari[0].gruplar[0].maclar.length, 6);
     assert.ok(!/50000000|Ada Ak|Can Er/.test(JSON.stringify(a)));
-    for (const y of ['/canli/turnuva/x', '/canli/turnuva/s-0000000000000000', '/canli/baska']) assert.deepEqual((await iste(y)).slice(0, 1), [404]);
+    for (const y of ['/canli/turnuva/x', '/canli/turnuva/s-0000000000000000', '/canli/oyuncu/s-0000000000000000', '/canli/oyuncu', '/canli/baska']) assert.deepEqual((await iste(y)).slice(0, 1), [404]);
     const { turnuva } = await is(SAHIP, 'turnuvaPanel.getir', id, no);
     assert.equal(turnuva.webde, true);
     await is(YONETICI, 'yonetim.duzeltmeIste', id, 'Adresi tamamlayınız');

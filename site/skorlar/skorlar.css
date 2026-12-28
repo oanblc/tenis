@@ -41,5 +41,22 @@
 .not{margin:0 0 16px;font-size:15px;color:var(--soluk)}
 .bos{padding:40px 24px;border-radius:24px;background:var(--kart);text-align:center;color:var(--soluk)}
 .bos button{display:block;margin:18px auto 0;cursor:pointer;border:0;font:inherit;font-weight:500}
+.ad .oyuncu{min-width:0;min-height:44px;margin:-10px 0;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgba(20,20,22,.35)}
+.ad .oyuncu:hover{text-decoration-color:currentColor}
+.profil{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 48px);margin:auto;padding:0;border:0;border-radius:32px;background:var(--kart);color:var(--murekkep);overflow:auto}
+.profil::backdrop{background:rgba(20,20,22,.48)}
+.profil>div{padding:26px}
+.profil h2{font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+.profil h3{margin-top:20px;font-size:17px}
+.profil p{margin-top:12px;color:var(--soluk);overflow-wrap:anywhere}
+.profil .etiketler{display:flex;flex-wrap:wrap;gap:8px;color:var(--murekkep)}
+.etiketler span{padding:5px 13px;border-radius:16px;background:var(--zemin);font-size:15px}
+.etiketler span:first-child{background:var(--lime)}
+.profil ul{margin:4px 0 0;padding:0;list-style:none}
+.profil li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;line-height:1.35}
+.profil li+li{border-top:1px solid var(--cizgi)}
+.profil small{display:block;font-size:14px;color:var(--soluk)}
+.profil b{flex:none;font-weight:500;font-size:19px;font-variant-numeric:tabular-nums}
+.profil .dugme{display:block;width:100%;margin-top:22px;border:0;font:inherit;font-weight:500;cursor:pointer}
 @media (max-width:1080px){.maclar{padding:4px 16px}.mac{display:flex;flex-wrap:wrap;gap:4px 12px;padding:12px 0}.mac::after{content:"";order:1;flex-basis:100%}.ad{flex:1 1 56px}.zaman,.bilgi{order:2}.bilgi{flex:1;min-width:0;justify-content:space-between;text-align:left}.zaman,.bilgi{font-size:14px}.ad{font-size:17px}.ad.sol{flex-direction:row;text-align:left}.ad.sag{flex-direction:row-reverse;text-align:right}.gunler{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(-1*var(--yan));padding-inline:var(--yan);scrollbar-width:none}.gunler button{flex:none}.baslik{padding-bottom:20px}.skorlar section{margin-bottom:28px}}
 @media (prefers-reduced-motion:no-preference){.durum.devam::before{animation:canli 1.6s ease-in-out infinite}@keyframes canli{50%{opacity:.25}}}

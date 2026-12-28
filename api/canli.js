@@ -2,6 +2,7 @@ import { yayinServisi } from './ortak.js';
 
 const SAKLA_MS = 4_000;
 const EN_COK = 200;
+const NUMARA = /^s-[0-9a-f]{16}$/;
 
 /** Herkese açık skorlar; çok kişi birlikte baktığında veritabanı birkaç saniyede bir okunur. */
 export function canliYayin({ depo, tesis, turnuvaMaclari, simdi = Date.now }) {
@@ -18,6 +19,7 @@ export function canliYayin({ depo, tesis, turnuvaMaclari, simdi = Date.now }) {
   };
   return {
     liste: () => sakli('liste', yayin.liste),
-    turnuva: async (id) => (/^s-[0-9a-f]{16}$/.test(id) ? sakli(id, () => yayin.turnuva(id)) : null),
+    turnuva: async (id) => (NUMARA.test(id) ? sakli(id, () => yayin.turnuva(id)) : null),
+    oyuncu: async (no) => (NUMARA.test(no) ? sakli(`oyuncu:${no}`, () => yayin.oyuncu(no)) : null),
   };
 }

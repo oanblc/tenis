@@ -77,7 +77,7 @@ function Form({ profil, yerler }: { profil: OyuncuProfili | null; yerler: { sehi
       {karar && <Vurgu simge={kapali ? 'kapali' : 'uyari'} zemin={kapali ? renk.hataZemin : renk.bekleme} baslik={kapali ? 'Oyuncu profiliniz kapatıldı' : 'Platform yönetiminin uyarısı'} metin={karar.aciklama} />}
       {profil && !kapali && (
         <Bolum ad="Görünürlük">
-          <AcKapa ad="Profilim oyunculara açık" not={p.gorunur ? undefined : 'Listede yer almaz, teklif gönderip alamazsınız.'} acik={p.gorunur} degis={(gorunur) => degis({ gorunur })} />
+          <AcKapa ad="Profilim oyunculara açık" not={p.gorunur ? 'Skorunu yayınladığınız maçlarda seviyeniz, iliniz ve tanıtım yazınız web sitesinde de gösterilir.' : 'Listede yer almaz, teklif gönderip alamazsınız.'} acik={p.gorunur} degis={(gorunur) => degis({ gorunur })} />
         </Bolum>
       )}
       <Bolum ad="Oyun seviyesi">

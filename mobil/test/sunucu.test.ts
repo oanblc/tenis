@@ -39,7 +39,7 @@ async function kur() {
       acik: async () => kisi !== null,
       async canli<T>(yol: string): Promise<T | null> {
         if (!durum.bagli) throw new GirisHatasi('baglanti', 'bağlantı yok');
-        return JSON.parse(JSON.stringify(yol === '/canli' ? await api.canli.liste() : await api.canli.turnuva(yol.split('/').at(-1)!)));
+        return JSON.parse(JSON.stringify(yol === '/canli' ? await api.canli.liste() : yol.startsWith('/canli/oyuncu/') ? await api.canli.oyuncu(yol.split('/').at(-1)!) : await api.canli.turnuva(yol.split('/').at(-1)!)));
       },
       async islem<T>(ad: string, ...args: unknown[]): Promise<T> {
         if (!durum.bagli) throw new GirisHatasi('baglanti', 'bağlantı yok');

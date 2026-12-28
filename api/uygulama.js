@@ -64,7 +64,7 @@ export function uygulama({ kimlik, tesisler, canli, yonetim, medya, durum, anaht
   /** Web sitesi başka bir adresten okuyabilsin diye her siteye açıktır; oturum ve kişisel bilgi içermez. */
   const ACIK = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3' };
   async function canliUcu([ek, id, fazla]) {
-    const veri = ek === undefined ? await canli.liste() : ek === 'turnuva' && id && fazla === undefined ? await canli.turnuva(id) : null;
+    const veri = ek === undefined ? await canli.liste() : (ek === 'turnuva' || ek === 'oyuncu') && id && fazla === undefined ? await canli[ek](id) : null;
     return veri ? [200, veri, ACIK] : [404, { hata: 'yok' }, ACIK];
   }
 

@@ -250,6 +250,7 @@ export function birlesikServisler({ acik, islem, canli }: Istemci, yerel: Yerel 
       return yerli ? { zaman: uzak.zaman, maclar: yayinSirala([...uzak.maclar, ...yerli.maclar], uzak.zaman), turnuvalar: [...uzak.turnuvalar, ...yerli.turnuvalar] } : uzak;
     },
     turnuva: (id) => (sunucuda(id) ? canli(`/canli/turnuva/${id}`) : ornek((y) => y.yayin.turnuva(id))),
+    oyuncu: (no) => (sunucuda(no) ? canli(`/canli/oyuncu/${no}`) : ornek((y) => y.yayin.oyuncu(no))),
   };
 
   /** Bağlantı kesildiğinde gösterilecek, sunucudan son alınan bildirimler. */

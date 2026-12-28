@@ -8,7 +8,7 @@ import { AcKapa } from '@/tasarim/form';
 import { bildir } from '@/tasarim/Popup';
 import { macServisi } from '@/tesis/veri';
 
-export const YAYIN_ACIKLAMASI = 'Web sitesinde ve uygulamada herkes görebilir. Soyadınızın yalnızca ilk harfi yazılır.';
+export const YAYIN_ACIKLAMASI = 'Web sitesinde ve uygulamada herkes görebilir. Soyadınızın yalnızca ilk harfi yazılır. Oyuncu profiliniz açıksa seviyeniz, iliniz ve tanıtım yazınız da gösterilir.';
 
 /** Örnek hesabın maçı telefonda kaldığı için yayınlanamaz; kişi girişe yönlendirilir. Yayın açılabiliyorsa true döner. */
 export function useYayinIzni() {
@@ -33,6 +33,6 @@ export function YayinTercihi({ m, telefon, tazele }: { m: MacGorunumu; telefon: 
       .then(() => bildir(acik ? 'Skor yayınlanmaktadır.' : 'Skor yayından kaldırılmıştır.'), (e) => bildir(islemHatasi(e)))
       .finally(() => { setBekleyen(null); tazele(); });
   };
-  const not = m.yayin.diger && !m.yayin.ben ? 'Diğer oyuncu skoru yayınlamaktadır. Adınız, siz de açarsanız yazılır.' : m.yayin.ben && !m.yayin.diger ? 'Skor yayınlanmaktadır. Rakibinizin adı, kendisi de izin verdiğinde yazılır.' : YAYIN_ACIKLAMASI;
+  const not = m.yayin.diger && !m.yayin.ben ? 'Diğer oyuncu skoru yayınlamaktadır. Adınız ve oyuncu profiliniz, siz de açarsanız gösterilir.' : m.yayin.ben && !m.yayin.diger ? 'Skor yayınlanmaktadır. Rakibinizin adı, kendisi de izin verdiğinde yazılır.' : YAYIN_ACIKLAMASI;
   return <AcKapa ad="Skoru yayınla" not={not} acik={bekleyen ?? m.yayin.ben} degis={degis} />;
 }

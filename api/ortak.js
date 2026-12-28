@@ -1018,6 +1018,7 @@ var SEVIYELER = [
   { deger: 4, ad: "İleri", not: "Turnuva düzeyinde oynuyorum" },
   { deger: 5, ad: "Lisanslı", not: "Lisanslıyım veya lisanslı oynadım" }
 ];
+var seviyeAdi = (s) => SEVIYELER[s - 1].ad;
 var profilAcik = (p) => p.gorunur && p.yonetim?.tur !== "kapali";
 var EN_UZUN_TANITIM = 160;
 var EN_UZUN_MESAJ = 120;
@@ -1508,8 +1509,9 @@ var TURNUVA_YAYIN_GUN = 30;
 var EN_COK_YAYIN = 60;
 var yayinAdi = (ad) => ad === SILINEN_AD ? "Oyuncu" : kisaAd(ad);
 var oynayanlar = (m) => m.taraflar ? [m.taraflar[0].telefon, m.taraflar[1].telefon] : [m.sahip.telefon, m.rakipTelefon];
-function yayinMaci(m, ms) {
-  const izin = oynayanlar(m).map((t2) => Boolean(t2 && m.yayin?.includes(t2)));
+function yayinMaci(m, ms, profilNo = () => null) {
+  const numaralar = oynayanlar(m);
+  const izin = numaralar.map((t2) => Boolean(t2 && m.yayin?.includes(t2)));
   if (!izin.some(Boolean)) return null;
   const durum = macDurumu(m, ms);
   const sonuc = sonucDurumu(m, ms);
@@ -1518,10 +1520,12 @@ function yayinMaci(m, ms) {
   const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
   const adlar = m.taraflar ? m.taraflar.map((k) => k.ad) : [m.sahip.ad, m.rakip];
   const devam = durum === "devam";
+  const profiller = numaralar.map((t2, i) => t2 && izin[i] ? profilNo(t2) : null);
   return {
     id: m.id,
     durum: devam ? "devam" : "bitti",
     oyuncular: adlar.map((ad, i) => izin[i] ? yayinAdi(ad) : RAKIP_GIZLI),
+    ...profiller.some(Boolean) ? { profiller } : {},
     setler: acikSetler(skor),
     puan: devam ? skor.puan : null,
     servis: devam ? skor.servis : null,
@@ -1535,6 +1539,7 @@ function yayinMaci(m, ms) {
     not: devam ? "" : sonuc === "onaylandi" ? "Rakip onayladı" : "Rakip onayı yok"
   };
 }
+var yayinProfili = (p) => profilAcik(p) ? { no: p.id, ad: yayinAdi(p.ad), seviye: seviyeAdi(p.seviye), sehir: profilIli(p), tanitim: p.tanitim } : null;
 var turnuvaYayinda = (t2, tesis) => Boolean(t2.webde && !t2.iptal && tesis && tesis.yayinda !== false);
 function yayinTurnuvasi(t2, tesis, maclar, ms) {
   const durum = turnuvaDurumu(t2, ms, maclar);
@@ -3649,12 +3654,16 @@ function yayinServisi({ depo, simdi, tesisler, turnuvaMaclari }) {
   const maclar = koleksiyon(depo, "mac");
   const turnuvalar = koleksiyon(depo, "turnuva");
   const basvurular = koleksiyon(depo, "turnuvakayit");
+  const profiller = koleksiyon(depo, "profil");
   const kayitlari = async (id) => (await basvurular.hepsi({ turnuvaId: id })).filter((b) => b.turnuvaId === id);
   return {
     async liste() {
       const ms = simdi();
       const { gun } = trSimdi(ms);
       const [tekler, liste] = await Promise.all([maclar.hepsi({ yayinda: true }), turnuvalar.hepsi({ yayinda: true })]);
+      const numaralar = [...new Set(tekler.flatMap((m) => oynayanlar(m).filter((x) => x !== void 0 && m.yayin?.includes(x))))];
+      const profilleri = numaralar.length > 0 ? (await profiller.hepsi({ kisi: numaralar })).filter(profilAcik) : [];
+      const profilNo = (telefon) => profilleri.find((p) => p.telefon === telefon)?.id ?? null;
       const acik2 = await Promise.all(liste.filter((t2) => t2.webde && t2.bit >= gunEkle(gun, -TURNUVA_YAYIN_GUN)).map(async (t2) => {
         const tesis = await tesisler().tesis(t2.tesisId);
         if (!tesis || !turnuvaYayinda(t2, tesis)) return null;
@@ -3666,7 +3675,7 @@ function yayinServisi({ depo, simdi, tesisler, turnuvaMaclari }) {
       const turnuva = acik2.filter((x) => x !== null);
       return {
         zaman: ms,
-        maclar: yayinSirala([...tekler.map((m) => yayinMaci(m, ms)).filter((x) => x !== null), ...turnuva.flatMap((x) => x.maclar)], ms),
+        maclar: yayinSirala([...tekler.map((m) => yayinMaci(m, ms, profilNo)).filter((x) => x !== null), ...turnuva.flatMap((x) => x.maclar)], ms),
         turnuvalar: turnuva.map((x) => x.ozet)
       };
     },
@@ -3676,6 +3685,13 @@ function yayinServisi({ depo, simdi, tesisler, turnuvaMaclari }) {
       if (!t2 || !tesis || !turnuvaYayinda(t2, tesis)) return null;
       const [hepsi, kayitlar] = await Promise.all([turnuvaMaclari(id), kayitlari(id)]);
       return yayinAyrintisi(t2, tesis, hepsi, kayitlar, simdi());
+    },
+    async oyuncu(no) {
+      const p = await profiller.oku(no);
+      if (!p) return null;
+      const ms = simdi();
+      const yayinda = (await maclar.hepsi({ kisi: p.telefon })).some((m) => yayinMaci(m, ms, (t2) => t2 === p.telefon ? p.id : null)?.profiller?.includes(p.id));
+      return yayinda ? yayinProfili(p) : null;
     }
   };
 }

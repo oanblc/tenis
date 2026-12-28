@@ -26,12 +26,60 @@
     return e;
   };
 
+  const profilDugmesi = (ad, no) => {
+    const b = oge('button', 'oyuncu', ad);
+    b.type = 'button';
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.onclick = () => profilAc(ad, no);
+    return b;
+  };
+
+  /** Oyuncunun yayındaki maçı, kendi gözünden. */
+  function profilMaci(m, no) {
+    const t = m.profiller.indexOf(no);
+    const sonuc = m.kazanan === null ? DURUM[m.durum] : m.kazanan === t ? 'Kazandı' : 'Kaybetti';
+    return oge('li', '', oge('span', '', `${m.oyuncular[1 - t]} ile`, oge('small', '', `${[m.tarih, m.saat].filter(Boolean).join(' ')}, ${sonuc.toLocaleLowerCase('tr')}`)), oge('b', '', m.setler.map((s) => `${s[t]}-${s[1 - t]}`).join(' ') || '-'));
+  }
+
+  const pencere = oge('dialog', 'profil');
+  pencere.setAttribute('aria-labelledby', 'profil-ad');
+  pencere.onclick = (e) => { if (e.target === pencere) pencere.close(); };
+  document.body.append(pencere);
+  let acikProfil = null;
+
+  async function profilAc(ad, no) {
+    const istek = (acikProfil = {});
+    const yaz = (baslikAd, ...ic) => {
+      const h = oge('h2', '', baslikAd);
+      h.id = 'profil-ad';
+      const kapat = oge('button', 'dugme', 'Kapat');
+      kapat.type = 'button';
+      kapat.onclick = () => pencere.close();
+      pencere.replaceChildren(oge('div', '', h, ...ic, kapat));
+    };
+    yaz(ad, oge('p', '', 'Profil yükleniyor.'));
+    if (!pencere.open) pencere.showModal();
+    try {
+      const y = await fetch(`${API}/canli/oyuncu/${encodeURIComponent(no)}`, { signal: AbortSignal.timeout(15000) });
+      if (acikProfil !== istek) return;
+      if (y.status === 404) return yaz(ad, oge('p', '', 'Bu oyuncunun profili görüntülenememektedir.'));
+      if (!y.ok) throw new Error(y.status);
+      const p = await y.json();
+      if (acikProfil !== istek) return;
+      const oynanan = (veri?.maclar ?? []).filter((m) => m.profiller?.includes(no));
+      yaz(p.ad, oge('p', 'etiketler', oge('span', '', `${p.seviye} seviye`), oge('span', '', p.sehir)), p.tanitim && oge('p', '', p.tanitim),
+        oynanan.length > 0 && oge('h3', '', 'Yayındaki maçları'), oynanan.length > 0 && oge('ul', '', ...oynanan.map((m) => profilMaci(m, no))));
+    } catch {
+      if (acikProfil === istek) yaz(ad, oge('p', '', 'Profil yüklenememiştir. Lütfen internet bağlantınızı kontrol ederek tekrar deneyiniz.'));
+    }
+  }
+
   /** Maç tek satırdır: zaman, oyuncular arasında skor, bilgi. */
   function macSatiri(m, turnuvasiz) {
     const zaman = [(turnuvasiz || m.durum === 'bitti') && m.tarih, m.saat].filter(Boolean).join(' ');
     const bilgi = [m.turnuva && !turnuvasiz && m.turnuva.ad, !turnuvasiz && m.bicim, !m.turnuva && m.yer, turnuvasiz && m.yer.split(', ').slice(1).join(', '), m.not].filter(Boolean).join(', ');
     const ad = (t) => oge('span', `ad ${t === 0 ? 'sol' : 'sag'}${m.kazanan === null ? '' : m.kazanan === t ? ' galip' : ' yenik'}`,
-      oge('span', '', m.oyuncular[t]),
+      m.profiller?.[t] ? profilDugmesi(m.oyuncular[t], m.profiller[t]) : oge('span', '', m.oyuncular[t]),
       m.kazanan === t && gorunmez(', kazanan'),
       m.servis === t && oge('span', 'servis', gorunmez('servis atıyor')));
     return oge('li', 'mac',

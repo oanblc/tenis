@@ -38,7 +38,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
   {
     baslik: 'Yayımlanan maç skorları',
     maddeler: [
-      'Maçınızın skoru, yalnızca siz yayımlamayı seçerseniz web sitesinde ve uygulamada herkese açık olarak gösterilir. Adınızın yanında soyadınızın yalnızca ilk harfi yazılır. Tercihinizi dilediğiniz zaman kapatabilirsiniz.',
+      'Maçınızın skoru, yalnızca siz yayımlamayı seçerseniz web sitesinde ve uygulamada herkese açık olarak gösterilir. Adınızın yanında soyadınızın yalnızca ilk harfi yazılır. Oyuncu profiliniz diğer oyunculara açıksa oyun seviyeniz, iliniz ve tanıtım yazınız da bu skor üzerinden herkese gösterilir. Tercihinizi dilediğiniz zaman kapatabilirsiniz.',
       'Katıldığınız turnuvanın programı, sonuçları ve sıralamaları, düzenleyen tesisin tercihine bağlı olarak aynı ad biçimiyle herkese açık gösterilebilir. Bu yayının hukuki sebebi [hukukçu tarafından belirlenecektir].',
     ],
   },
