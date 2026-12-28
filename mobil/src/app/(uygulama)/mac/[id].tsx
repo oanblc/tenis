@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { geriGit } from '@/tasarim/geri';
 import { useOturum } from '@/giris/oturum';
 import { AniOzeti } from '@/ani/AniOzeti';
-import { KRITIK_ADI, KURAL, ONAY_SURESI_SAAT, acikSetler, kritikSayi, sonucAdi, SURE_UYARISI_MS, formatAdi, macDurumu, skorHesapla, sonucDurumu, type MacGorunumu, type Skor, type SonucDurumu, type Taraf } from '@/mac/kurallar';
+import { KRITIK_ADI, KURAL, ONAY_SURESI_SAAT, acikSetler, kritikSayi, sonucAdi, SURE_UYARISI_MS, formatAdi, macDurumu, macSaati, skorHesapla, sonucDurumu, type MacGorunumu, type Skor, type SonucDurumu, type Taraf } from '@/mac/kurallar';
 import { galip } from '@/mac/sirali';
 import { PaylasDugmesi } from '@/rakip/PaylasDugmesi';
 import { islemHatasi } from '@/rezervasyon/islem';
@@ -20,7 +20,7 @@ import { Cizim, type SimgeAdi } from '@/tasarim/simge';
 import { renk, yazi } from '@/tasarim/tema';
 import { Avatar } from '@/tasarim/form';
 import { Vurgu } from '@/tasarim/Vurgu';
-import { gunParcala, saatYaz } from '@/tesis/saat';
+import { gunParcala } from '@/tesis/saat';
 import { macServisi, useSimdi, useVeri } from '@/tesis/veri';
 import { YAYIN_ACIKLAMASI, YayinTercihi, useYayinIzni } from '@/yayin/YayinTercihi';
 
@@ -130,7 +130,7 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
     return (
       <Adim
         baslik="Maç sonucu"
-        aciklama={`${formatAdi(m.format)}, ${gunParcala(m.yer.gun).uzun} ${saatYaz(m.yer.saat)}`}
+        aciklama={`${formatAdi(m.format)}, ${gunParcala(m.yer.gun).uzun} ${macSaati(m)}`}
         geri={geriGit}
         alt={
           <Liste>

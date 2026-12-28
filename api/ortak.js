@@ -970,6 +970,7 @@ function skorYazisi(skor) {
 var UNUTULAN_MS = 3 * 36e5;
 var SERBEST_MS = 3 * 36e5;
 var YER_YOK = "Yer belirtilmedi";
+var macSaati = (m) => m.basladi === void 0 ? saatYaz(m.yer.saat) : saatDakika(m.basladi);
 var sureBasi = (m) => Math.max(m.sureSonu, m.acildi ?? 0);
 function macDurumu(m, ms) {
   if (skorHesapla(m.format, m.ilkServis, m.sayilar).kazanan !== null) return "tamamlandi";
@@ -1079,7 +1080,7 @@ var EN_COK_GUN = 60;
 var EN_COK_KATEGORI = 8;
 var EK_KURAL_SINIRI = 450;
 var kontenjan = (t2, k) => k.grup * t2.grupKisi;
-var macSaati = (f) => f === "uc-set" ? 2 : 1;
+var macSaati2 = (f) => f === "uc-set" ? 2 : 1;
 function turnuvaDurumu(t2, ms, maclar = []) {
   const { gun } = trSimdi(ms);
   if (t2.iptal) return "iptal";
@@ -1278,7 +1279,7 @@ function tablo(oyuncular, maclar) {
 var GRUP_HARFI = "ABCDEFGH";
 var TUR = { 16: "Son 16 turu", 8: "Çeyrek final", 4: "Yarı final", 2: "Final" };
 var macBicimi = (t2, m) => m.tur === 0 ? t2.grupBicimi : t2.elemeBicimi;
-var macSuresi = (t2, m) => macSaati(macBicimi(t2, m));
+var macSuresi = (t2, m) => macSaati2(macBicimi(t2, m));
 var macAdi = (m) => m.tur === 0 ? `${GRUP_HARFI[m.grup]} grubu` : m.tur === 2 ? TUR[2] : `${TUR[m.tur]} ${m.sira + 1}`;
 var turAdi = (tur) => TUR[tur];
 var macBasi = (m) => m.yer ? baslangicMs(m.yer.gun, m.yer.saat) : null;
@@ -1528,7 +1529,7 @@ function yayinMaci(m, ms) {
     yer: m.basladi === void 0 ? [m.yer.tesisAd, m.yer.kortAd].filter(Boolean).join(", ") : "Serbest maç",
     gun: m.yer.gun,
     tarih: gunParcala(m.yer.gun).kisaTarih,
-    saat: saatYaz(m.yer.saat),
+    saat: macSaati(m),
     not: devam ? "" : sonuc === "onaylandi" ? "Rakip onayladı" : "Rakip onayı yok"
   };
 }

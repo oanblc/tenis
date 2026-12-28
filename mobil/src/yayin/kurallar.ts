@@ -1,5 +1,5 @@
 import { SILINEN_AD } from '@/giris/hesap';
-import { acikSetler, formatAdi, macDurumu, skorHesapla, sonucDurumu, type Mac } from '@/mac/kurallar';
+import { acikSetler, formatAdi, macDurumu, macSaati, skorHesapla, sonucDurumu, type Mac } from '@/mac/kurallar';
 import { galip } from '@/mac/sirali';
 import { kisaAd } from '@/rakip/kurallar';
 import { RAKIP_GIZLI } from '@/rakip/paylasim';
@@ -67,7 +67,7 @@ export function yayinMaci(m: Mac, ms: number): YayinMaci | null {
     bicim: formatAdi(m.format),
     // Serbest maçın yerini oyuncu kendisi yazar; ev adresi olabileceği için yayınlanmaz.
     yer: m.basladi === undefined ? [m.yer.tesisAd, m.yer.kortAd].filter(Boolean).join(', ') : 'Serbest maç',
-    gun: m.yer.gun, tarih: gunParcala(m.yer.gun).kisaTarih, saat: saatYaz(m.yer.saat),
+    gun: m.yer.gun, tarih: gunParcala(m.yer.gun).kisaTarih, saat: macSaati(m),
     not: devam ? '' : sonuc === 'onaylandi' ? 'Rakip onayladı' : 'Rakip onayı yok',
   };
 }

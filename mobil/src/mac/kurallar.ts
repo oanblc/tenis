@@ -1,5 +1,6 @@
 import type { Kisi, Kayit } from '@/rezervasyon/kurallar';
 import { baslangicMs, bitisi } from '@/rezervasyon/kurallar';
+import { saatDakika, saatYaz } from '@/tesis/saat';
 import type { Gun } from '@/tesis/tipler';
 
 import type { SiraliAyar, SiraliGorunumu } from './sirali';
@@ -126,6 +127,8 @@ export const UNUTULAN_MS = 3 * 3_600_000;
 /** Rezervasyonsuz maçın kort süresi bilinmediği için onay ve kapanma süreleri bu varsayımla işler. */
 export const SERBEST_MS = 3 * 3_600_000;
 export const YER_YOK = 'Yer belirtilmedi';
+/** Serbest maçta başlatıldığı an, rezervasyonlu maçta kortun saati. */
+export const macSaati = (m: Pick<Mac, 'basladi' | 'yer'>) => (m.basladi === undefined ? saatYaz(m.yer.saat) : saatDakika(m.basladi));
 
 const sureBasi = (m: Pick<Mac, 'sureSonu' | 'acildi'>) => Math.max(m.sureSonu, m.acildi ?? 0);
 

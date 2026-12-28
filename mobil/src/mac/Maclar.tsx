@@ -6,11 +6,11 @@ import { aniSayisi } from '@/ani/kurallar';
 import { SatirDugme } from '@/tasarim/form';
 import { Durum, Ikincil } from '@/tasarim/parcalar';
 import { renk } from '@/tasarim/tema';
-import { gunAdi, saatYaz } from '@/tesis/saat';
+import { gunAdi } from '@/tesis/saat';
 import { aniServisi, macServisi, useVeri } from '@/tesis/veri';
 
 import { SkorKarti } from './SkorKarti';
-import { MAC_DURUM_ADI, acikSetler, formatAdi, macDurumu, sonucDurumu, skorHesapla, skorYazisi, sonucAdi, type MacGorunumu } from './kurallar';
+import { MAC_DURUM_ADI, acikSetler, formatAdi, macDurumu, macSaati, sonucDurumu, skorHesapla, skorYazisi, sonucAdi, type MacGorunumu } from './kurallar';
 import { galip } from './sirali';
 
 export function MacSatiri({ m, simdi }: { m: MacGorunumu; simdi: number }) {
@@ -19,7 +19,7 @@ export function MacSatiri({ m, simdi }: { m: MacGorunumu; simdi: number }) {
   const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
   const canli = durum === 'devam';
   const durumAdi = sonuc ? sonucAdi(sonuc, m.rakibi, m.onaylayanAd) : MAC_DURUM_ADI[durum];
-  const yer = `${gunAdi(m.yer.gun, simdi)} ${saatYaz(m.yer.saat)}, ${m.yer.tesisAd}`;
+  const yer = `${gunAdi(m.yer.gun, simdi)} ${macSaati(m)}, ${m.yer.tesisAd}`;
   const zemin = canli ? renk.lime : sonuc === 'bekliyor' && m.rakibi ? renk.bekleme : undefined;
   return (
     <SkorKarti

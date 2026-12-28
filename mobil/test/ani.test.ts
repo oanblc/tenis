@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { EN_COK_ANI, aniSayisi, sureYazisi } from '../src/ani/kurallar';
-import { SERBEST_MS, UNUTULAN_MS, macDurumu, sonucDurumu } from '../src/mac/kurallar';
+import { SERBEST_MS, UNUTULAN_MS, macDurumu, macSaati, sonucDurumu } from '../src/mac/kurallar';
 import { ornekRezervasyon, type OrnekRezervasyonlar } from '../src/rezervasyon/ornekServis';
 import { ornekServis } from '../src/tesis/ornekServis';
 import type { TesisServisi } from '../src/tesis/tipler';
@@ -34,6 +34,10 @@ test('rezervasyonsuz maç başlar, kodla katılan rakip kendiliğinden belirleni
   const m = (await s.mac.mac(AYSE.telefon, id))!;
   assert.deepEqual(m.yer, { tesisAd: 'Mahalle kortu', kortAd: '', gun: '2026-12-25', saat: 13 });
   assert.equal(m.basladi, saat.simdi);
+  assert.equal(macSaati(m), '13:40', 'başlatıldığı an gösterilir');
+  assert.equal(macSaati({ yer: m.yer }), '13:00', 'rezervasyonda kortun saati gösterilir');
+  await s.mac.yayinla(AYSE.telefon, id, true);
+  assert.equal((await s.yayin.liste()).maclar.find((x) => x.id === id)?.saat, '13:40');
   assert.equal(m.rakipBelirli, false);
   assert.equal(await s.mac.mac(MERT.telefon, id), null);
   await s.mac.katil(DENIZ, m.yonetim!.kod);
