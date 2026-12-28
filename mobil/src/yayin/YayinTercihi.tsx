@@ -33,6 +33,6 @@ export function YayinTercihi({ m, telefon, tazele }: { m: MacGorunumu; telefon: 
       .then(() => bildir(acik ? 'Skor yayınlanmaktadır.' : 'Skor yayından kaldırılmıştır.'), (e) => bildir(islemHatasi(e)))
       .finally(() => { setBekleyen(null); tazele(); });
   };
-  const not = m.yayin.diger && !m.yayin.ben ? 'Diğer oyuncu skoru yayınlamaktadır. Adınız, siz de açarsanız yazılır.' : YAYIN_ACIKLAMASI;
+  const not = m.yayin.diger && !m.yayin.ben ? 'Diğer oyuncu skoru yayınlamaktadır. Adınız, siz de açarsanız yazılır.' : m.yayin.ben && !m.yayin.diger ? 'Skor yayınlanmaktadır. Rakibinizin adı, kendisi de izin verdiğinde yazılır.' : YAYIN_ACIKLAMASI;
   return <AcKapa ad="Skoru yayınla" not={not} acik={bekleyen ?? m.yayin.ben} degis={degis} />;
 }

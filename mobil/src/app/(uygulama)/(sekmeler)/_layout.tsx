@@ -8,7 +8,7 @@ export default function Sekmeler() {
     <Tabs screenOptions={useSekmeAyari()}>
       <Tabs.Screen name="index" options={{ title: 'Tesisler', tabBarIcon: simge('tesisler') }} />
       <Tabs.Screen name="rezervasyonlar" options={{ title: 'Rezervasyon', tabBarIcon: simge('takvim') }} />
-      <Tabs.Screen name="dersler" options={{ title: 'Derslerim', tabBarIcon: simge('dersler') }} />
+      <Tabs.Screen name="maclar" options={{ title: 'Maçlar', tabBarIcon: simge('top') }} />
       <Tabs.Screen name="hesap" options={{ title: 'Hesabım', tabBarIcon: simge('hesap') }} />
     </Tabs>
   );

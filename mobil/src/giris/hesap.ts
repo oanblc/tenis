@@ -83,7 +83,7 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
       const katilan = (await json<Kisi[]>(`mackatilan_${m.id}`)) ?? [];
       if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
       const rakip = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
-      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip, ...(m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}), rakipTelefon: no(m.rakipTelefon) ?? undefined, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? undefined, ...(m.yayin ? { yayin: m.yayin.filter((t) => t !== telefon) } : {}) });
+      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip, ...(m.rakipTelefon === telefon ? { rakipYazilan: undefined } : {}), ...(m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}), rakipTelefon: no(m.rakipTelefon) ?? undefined, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? undefined, ...(m.yayin ? { yayin: m.yayin.filter((t) => t !== telefon) } : {}) });
     }
     const anilar = koleksiyon<Ani>(depo, 'ani');
     for (const a of await anilar.hepsi({ kisi: telefon })) {

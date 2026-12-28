@@ -1181,7 +1181,7 @@ function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, rakip, 
       const katilan = await json(`mackatilan_${m.id}`) ?? [];
       if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
       const rakip2 = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
-      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip: rakip2, ...m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}, rakipTelefon: no(m.rakipTelefon) ?? void 0, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? void 0, ...m.yayin ? { yayin: m.yayin.filter((t2) => t2 !== telefon) } : {} });
+      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip: rakip2, ...m.rakipTelefon === telefon ? { rakipYazilan: void 0 } : {}, ...m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}, rakipTelefon: no(m.rakipTelefon) ?? void 0, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? void 0, ...m.yayin ? { yayin: m.yayin.filter((t2) => t2 !== telefon) } : {} });
     }
     const anilar = koleksiyon(depo, "ani");
     for (const a of await anilar.hepsi({ kisi: telefon })) {
@@ -1601,6 +1601,11 @@ var EN_COK_SAYI = 1e3;
 var SAAT_HATASI = "Maç, yalnızca onaylanmış kort rezervasyonunuzun saatinde başlatılabilir.";
 var hata3 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
 var ayniAd = (a, b) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
+var CIFT = /[/,&+]|\s(ve|ile)\s/i;
+var rakipli = (m, kisi) => {
+  const yazilan = m.rakipYazilan ?? m.rakip;
+  return { ...m, rakipTelefon: kisi?.telefon, rakip: kisi && !CIFT.test(yazilan) ? kisi.ad : yazilan, rakipYazilan: kisi ? yazilan : void 0 };
+};
 var rakipAdi = (rakip) => {
   const ad = rakip.trim().replace(/\s+/g, " ");
   if (ad.length < 2 || ad.length > 40) throw new RezervasyonHatasi("gecersiz", "Rakibin adı belirtilmelidir.");
@@ -1736,7 +1741,7 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
       if (m.sahip.telefon !== kisi.telefon && !liste.some((k) => k.telefon === kisi.telefon)) {
         if (liste.length >= EN_COK_KATILAN) throw new RezervasyonHatasi("sinir", "Bu maç için katılımcı sınırına ulaşılmıştır.");
         await depo.yaz(katilanAnahtari(m.id), JSON.stringify([...liste, { telefon: kisi.telefon, ad: kisi.ad }]));
-        if (m.basladi && !m.rakipTelefon && !m.sonuc && ayniAd(m.rakip, kisi.ad)) await maclar.yaz({ ...m, rakipTelefon: kisi.telefon });
+        if (m.basladi && !m.rakipTelefon && !m.sonuc && ayniAd(m.rakip, kisi.ad)) await maclar.yaz(rakipli(m, kisi));
       }
       return m.id;
     }),
@@ -1775,7 +1780,7 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
       if (m.taraflar || m.sonuc || !katilinabilir(m, simdi())) throw hata3("Bu maç için rakip bilgisi artık değiştirilemez.");
       const kisi = no === null ? null : (await katilanlar(id))[no];
       if (kisi === void 0) throw new RezervasyonHatasi("gecersiz", "Rakip olarak belirlenecek kişi bulunamadı.");
-      await maclar.yaz({ ...m, rakipTelefon: kisi?.telefon });
+      await maclar.yaz(rakipli(m, kisi));
     }),
     sonucYanitla: (telefon, id, gorulen, yanit) => sirayla(async () => {
       const m = await maclar.oku(id);

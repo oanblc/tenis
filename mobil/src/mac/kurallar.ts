@@ -96,6 +96,8 @@ export type Mac = {
   rezId: string;
   sahip: Kisi;
   rakip: string;
+  /** Rakip katılanlardan seçildiyse maçı başlatanın yazdığı ad; seçim kaldırılınca geri gelir. */
+  rakipYazilan?: string;
   /** Yalnızca sıralı maçta: oynayan iki kişi. Rezervasyon sahibi bunlardan biri olmayabilir. */
   taraflar?: [Kisi, Kisi];
   format: Format;

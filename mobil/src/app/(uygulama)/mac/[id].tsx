@@ -8,6 +8,7 @@ import { geriGit } from '@/tasarim/geri';
 import { useOturum } from '@/giris/oturum';
 import { AniOzeti } from '@/ani/AniOzeti';
 import { KRITIK_ADI, KURAL, ONAY_SURESI_SAAT, acikSetler, kritikSayi, sonucAdi, SURE_UYARISI_MS, formatAdi, macDurumu, macSaati, skorHesapla, sonucDurumu, type MacGorunumu, type Skor, type SonucDurumu, type Taraf } from '@/mac/kurallar';
+import { useMacSorulari } from '@/mac/MacSorulari';
 import { galip } from '@/mac/sirali';
 import { PaylasDugmesi } from '@/rakip/PaylasDugmesi';
 import { islemHatasi } from '@/rezervasyon/islem';
@@ -33,13 +34,14 @@ const sureYaz = (ms: number) => {
 
 export default function MacEkrani() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const telefon = useOturum().kullanici?.telefon ?? '';
+  const { kullanici } = useOturum();
+  const telefon = kullanici?.telefon ?? '';
   const { veri, hata, yenile, tazele } = useVeri(`mac:${telefon}:${id}`, () => macServisi.mac(telefon, id));
   useEffect(() => {
     const sayac = setInterval(tazele, YOKLAMA_MS);
     return () => clearInterval(sayac);
   }, []);
-  if (veri) return <Tahta m={veri} telefon={telefon} tazele={tazele} />;
+  if (veri) return <Tahta m={veri} telefon={telefon} ad={kullanici?.ad ?? ''} tazele={tazele} />;
   return (
     <Adim baslik="Maç" aciklama="" geri={geriGit}>
       {hata ? (
@@ -53,7 +55,7 @@ export default function MacEkrani() {
   );
 }
 
-function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele: () => void }) {
+function Tahta({ m, telefon, ad, tazele }: { m: MacGorunumu; telefon: string; ad: string; tazele: () => void }) {
   const yayinIzni = useYayinIzni();
   useKeepAwake();
   const kenar = useSafeAreaInsets();
@@ -76,6 +78,7 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
 
   const sayilar = yerel ?? m.sayilar;
   const durum = macDurumu({ ...m, sayilar }, simdi);
+  useMacSorulari({ m, telefon, ad, tazele, acik: durum === 'devam' || sonucDurumu({ ...m, sayilar }, simdi) === 'bekliyor' });
   const skor = skorHesapla(m.format, m.ilkServis, sayilar);
   /** Yarıda kalan maçın galibi önde olan oyuncudur. */
   const galipNo = galip({ ...m, sayilar });

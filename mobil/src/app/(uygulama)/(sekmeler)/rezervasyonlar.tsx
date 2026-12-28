@@ -5,7 +5,6 @@ import { View } from 'react-native';
 import type { DavetliKayit } from '@/davet/kurallar';
 import { Zil } from '@/bildirim/Zil';
 import { useOturum } from '@/giris/oturum';
-import { Maclar } from '@/mac/Maclar';
 import { suresi, DURUM_ADI, ayir, durumu, type Durum as RezervasyonDurumu, type Rezervasyon } from '@/rezervasyon/kurallar';
 import { islemHatasi } from '@/rezervasyon/islem';
 import type { SaatTakibi } from '@/rezervasyon/takip';
@@ -17,8 +16,8 @@ import { renk } from '@/tasarim/tema';
 import { gunOrta, saatYaz } from '@/tesis/saat';
 import { davetServisi, rezervasyonServisi, takipServisi, useSimdi, useVeri } from '@/tesis/veri';
 
-type Sekme = 'yaklasan' | 'gecmis' | 'maclar';
-const BOLUMLER: { deger: Sekme; ad: string }[] = [{ deger: 'yaklasan', ad: 'Yaklaşan' }, { deger: 'gecmis', ad: 'Geçmiş' }, { deger: 'maclar', ad: 'Maçlar' }];
+type Sekme = 'yaklasan' | 'gecmis';
+const BOLUMLER: { deger: Sekme; ad: string }[] = [{ deger: 'yaklasan', ad: 'Yaklaşan' }, { deger: 'gecmis', ad: 'Geçmiş' }];
 const ZEMIN: Partial<Record<RezervasyonDurumu, string>> = { onayli: renk.lime, bekliyor: renk.bekleme };
 
 export default function Rezervasyonlar() {
@@ -37,16 +36,14 @@ export default function Rezervasyonlar() {
   });
   const { veri: takipler, tazele } = useVeri(`takipler:${telefon}`, () => takipServisi.listele(telefon));
   const birak = (t: SaatTakibi) => takipServisi.birak(telefon, t.id).then(() => { tazele(); bildir('Saat takibi sona erdi.'); }, (e) => sor('İşleminiz tamamlanamadı', islemHatasi(e)));
-  const liste = veri && bolum !== 'maclar' ? ayir(veri, simdi)[bolum] : [];
+  const liste = veri ? ayir(veri, simdi)[bolum] : [];
 
   return (
     <Adim baslik="Rezervasyonlarım" sag={<Zil />} aciklama="">
       <View style={{ gap: 12 }}>
       <Bolumler secenekler={BOLUMLER} secili={bolum} sec={setBolum} />
       {bolum === 'yaklasan' && <Ikincil simge="bilet" ad="Davet koduyla katıl" bas={() => router.push('/davet-katil')} />}
-      {bolum === 'maclar' ? (
-        <Maclar telefon={telefon} simdi={simdi} />
-      ) : hata ? (
+      {hata ? (
         <Durum baslik="Rezervasyonlarınız yüklenemedi" metin="Lütfen internet bağlantınızı kontrol ederek tekrar deneyiniz." dugme="Tekrar dene" bas={yenile} />
       ) : !veri ? (
         <Durum />

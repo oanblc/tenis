@@ -54,7 +54,7 @@ export default function MacYetkisi() {
           {yerel && <Vurgu simge="uyari" baslik="Bu maça başka telefondan katılınamaz" metin={`Maç örnek hesapla başlatıldığı için yalnızca bu telefondadır. ${kullanici?.sunucu ? 'Hesabınız sunucuya bağlıdır; bu maçı bitirip yeni bir maç başlatınız.' : 'SMS ile girişe açık bir numarayla giriş yaparak yeni bir maç başlatınız.'}`}>
             {!kullanici?.sunucu && <Ikincil ad="Numaramla giriş yap" bas={() => yonlendir('Oturumunuz kapatılacaktır. SMS ile gelen kodla giriş yaptıktan sonra yeni bir maç başlatabilirsiniz.')} />}
           </Vurgu>}
-          <Bolum ad="Maç kodu" not="Katılmak için uygulamada Rezervasyon sekmesinin Maçlar bölümü açılır.">
+          <Bolum ad="Maç kodu" not="Katılmak için uygulamada Maçlar sekmesi açılır.">
             <View style={s.kart}>
               <QrKod ad="Maça katılım QR kodu" boy={156} metin={qrAdresi(Linking.createURL(KATILMA_YOLU, { queryParams: { kod: y.kod } }))} />
               <View style={{ flex: 1 }}>
@@ -62,11 +62,11 @@ export default function MacYetkisi() {
                 <Text selectable accessibilityLabel={`Maç kodu ${[...y.kod].join(' ')}`} style={s.kod} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{y.kod.slice(0, 3)} {y.kod.slice(3)}</Text>
               </View>
             </View>
-            {!yerel && <Ikincil ad="Kodu paylaş" bas={() => void Share.share({ message: `${kullanici?.ad} sizi tenis maçının canlı skoruna davet etmektedir. Uygulamada Rezervasyon sekmesindeki Maçlar bölümüne girerek ${y.kod} koduyla katılabilirsiniz.` }).catch(() => {})} />}
+            {!yerel && <Ikincil ad="Kodu paylaş" bas={() => void Share.share({ message: `${kullanici?.ad} sizi tenis maçının canlı skoruna davet etmektedir. Uygulamada Maçlar sekmesine girerek ${y.kod} koduyla katılabilirsiniz.` }).catch(() => {})} />}
           </Bolum>
           {veri?.yayin && <View style={{ marginBottom: 24 }}><YayinTercihi m={veri} telefon={telefon} tazele={tazele} /></View>}
           {y.katilanlar.length === 0 && <Vurgu simge="kisiler" zemin={renk.kart} baslik="Henüz katılan bulunmuyor" metin={`Kişiler maç koduyla katıldığında ${veri?.sirali ? '' : 'rakibinizi belirtebilir ve '}skor girme yetkisi verebilirsiniz.`} />}
-          {!veri?.sirali && y.katilanlar.length > 0 && <Bolum ad="Rakibiniz kim?" not="Maç sonucunu yalnızca burada belirttiğiniz kişi onaylayabilir.">
+          {!veri?.sirali && y.katilanlar.length > 0 && <Bolum ad="Rakibiniz kim?" not="Skorda bu kişinin kayıtlı adı gösterilir ve maç sonucunu yalnızca bu kişi onaylayabilir.">
               <SecimListesi
                 secenekler={[{ deger: BEN, ad: 'Henüz belirtilmedi' }, ...y.katilanlar.map((k) => ({ deger: k.no, ad: k.ad }))]}
                 secili={y.rakipNo ?? BEN}

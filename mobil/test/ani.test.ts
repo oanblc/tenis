@@ -127,3 +127,26 @@ test('çekim sayısı ve video süresi yazılır', () => {
   assert.equal(aniSayisi([{ tur: 'video' }]), '1 video');
   assert.deepEqual([sureYazisi(0), sureYazisi(7.6), sureYazisi(75)], ['0:00', '0:08', '1:15']);
 });
+
+test('katılan kişi rakip seçilince kayıtlı adıyla, yalnızca kendi izniyle yayınlanır; seçim kaldırılınca yazılan ad geri gelir', async () => {
+  const { s } = kur();
+  const id = await s.mac.serbestBaslat(AYSE, { ...ayar, rakip: 'Deniz K' });
+  const adlar = async () => (await s.yayin.liste()).maclar.find((x) => x.id === id)?.oyuncular;
+  const rakip = async () => (await s.mac.mac(AYSE.telefon, id))!.oyuncular[1];
+  await s.mac.yayinla(AYSE.telefon, id, true);
+  await s.mac.katil(DENIZ, await kodu(s, id));
+  assert.equal(await rakip(), 'Deniz K', 'seçilmeden ad değişmez');
+  await s.mac.rakipBelirle(AYSE.telefon, id, 0);
+  assert.equal(await rakip(), 'Deniz Korkmaz');
+  assert.deepEqual(await adlar(), ['Ayşe Y.', 'Rakip oyuncu'], 'rakip izin vermeden adı yazılmaz');
+  await s.mac.yayinla(DENIZ.telefon, id, true);
+  assert.deepEqual(await adlar(), ['Ayşe Y.', 'Deniz K.']);
+  await s.mac.rakipBelirle(AYSE.telefon, id, null);
+  assert.equal(await rakip(), 'Deniz K');
+  assert.deepEqual(await adlar(), ['Ayşe Y.', 'Rakip oyuncu']);
+  await s.mac.bitir(AYSE.telefon, id);
+  const cift = await s.mac.serbestBaslat(AYSE, { ...ayar, rakip: 'Deniz ve Ece' });
+  await s.mac.katil(DENIZ, await kodu(s, cift));
+  await s.mac.rakipBelirle(AYSE.telefon, cift, 0);
+  assert.equal((await s.mac.mac(AYSE.telefon, cift))!.oyuncular[1], 'Deniz ve Ece', 'çift adı korunur');
+});

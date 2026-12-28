@@ -4,10 +4,10 @@ import { StyleSheet, Text } from 'react-native';
 import { DersSatiri } from '@/ders/Kart';
 
 import { PAKET_DURUM_ADI, paketDurumu, type PaketOzeti } from '@/ders/kurallar';
-import { Zil } from '@/bildirim/Zil';
 import { useOturum } from '@/giris/oturum';
 import { Bolum, SatirDugme } from '@/tasarim/form';
 import { Adim, AnaDugme, Durum, Ikincil } from '@/tasarim/parcalar';
+import { geriGit } from '@/tasarim/geri';
 import { renk, yazi } from '@/tasarim/tema';
 import { baslangicMs } from '@/rezervasyon/kurallar';
 import { dersServisi, rezervasyonServisi, useSimdi, useVeri } from '@/tesis/veri';
@@ -39,7 +39,7 @@ export default function Derslerim() {
   return (
     <Adim
       baslik="Derslerim"
-      sag={<Zil />}
+      geri={geriGit}
       aciklama=""
       alt={ayrilabilir.length === 1 && <AnaDugme ad="Ders tarihi seç" bas={() => router.push({ pathname: '/ders/[paket]', params: { paket: ayrilabilir[0].paket.id } })} />}>
       {hata ? (

@@ -19,6 +19,13 @@ const SAAT_HATASI = 'Maç, yalnızca onaylanmış kort rezervasyonunuzun saatind
 const hata = (metin: string) => new RezervasyonHatasi('degistirilemez', metin);
 
 const ayniAd = (a: string, b: string) => a.toLocaleLowerCase('tr') === b.toLocaleLowerCase('tr');
+/** Çiftler maçında iki kişinin adı birlikte yazılır. */
+const CIFT = /[/,&+]|\s(ve|ile)\s/i;
+/** Rakip, katılanlardan seçilince kayıtlı adıyla gösterilir; çift adı korunur. */
+const rakipli = (m: Mac, kisi: Kisi | null): Mac => {
+  const yazilan = m.rakipYazilan ?? m.rakip;
+  return { ...m, rakipTelefon: kisi?.telefon, rakip: kisi && !CIFT.test(yazilan) ? kisi.ad : yazilan, rakipYazilan: kisi ? yazilan : undefined };
+};
 const rakipAdi = (rakip: string) => {
   const ad = rakip.trim().replace(/\s+/g, ' ');
   if (ad.length < 2 || ad.length > 40) throw new RezervasyonHatasi('gecersiz', 'Rakibin adı belirtilmelidir.');
@@ -147,7 +154,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
           if (liste.length >= EN_COK_KATILAN) throw new RezervasyonHatasi('sinir', 'Bu maç için katılımcı sınırına ulaşılmıştır.');
           await depo.yaz(katilanAnahtari(m.id), JSON.stringify([...liste, { telefon: kisi.telefon, ad: kisi.ad }]));
           // Maçı başlatan adını yazdıysa rakip ayrıca seçilmez; başlatan bunu değiştirebilir.
-          if (m.basladi && !m.rakipTelefon && !m.sonuc && ayniAd(m.rakip, kisi.ad)) await maclar.yaz({ ...m, rakipTelefon: kisi.telefon });
+          if (m.basladi && !m.rakipTelefon && !m.sonuc && ayniAd(m.rakip, kisi.ad)) await maclar.yaz(rakipli(m, kisi));
         }
         return m.id;
       }),
@@ -192,7 +199,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
         if (m.taraflar || m.sonuc || !katilinabilir(m, simdi())) throw hata('Bu maç için rakip bilgisi artık değiştirilemez.');
         const kisi = no === null ? null : (await katilanlar(id))[no];
         if (kisi === undefined) throw new RezervasyonHatasi('gecersiz', 'Rakip olarak belirlenecek kişi bulunamadı.');
-        await maclar.yaz({ ...m, rakipTelefon: kisi?.telefon });
+        await maclar.yaz(rakipli(m, kisi));
       }),
     sonucYanitla: (telefon, id, gorulen, yanit) =>
       sirayla(async () => {
