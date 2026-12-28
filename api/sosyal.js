@@ -35,9 +35,10 @@ export function sosyalIslemler({ depo, cekirdek, ders, turnuva, tesisler: tesisK
   const rezler = depo.koleksiyon('rez2');
   const tesisler = () => ({ tesis, doluSaatler });
   const cakisanlar = async (telefon, { gun: g, saat, sure = 1 }) => {
-    const [kendi, davetli, maclari] = await Promise.all([cekirdek.oyuncu.listele(telefon), davet.listele(telefon), turnuva.kort.oyuncuMaclari(telefon, g)]);
+    const [kendi, davetli, maclari, dersleri] = await Promise.all([cekirdek.oyuncu.listele(telefon), davet.listele(telefon), turnuva.kort.oyuncuMaclari(telefon, g), ders.hocaDersleri(telefon)]);
     return [
       ...[...kendi, ...davetli].filter((r) => r.gun === g && acik(r, simdi())).map((r) => ({ ad: r.ders ? `${r.ders.antrenorAd} ile ders` : r.kortAd, yer: r.tesisAd, saat: r.saat, sure: suresi(r) })),
+      ...dersleri.filter((r) => r.gun === g && acik(r, simdi())).map((r) => ({ ad: `${r.ad} ile ders`, yer: r.tesisAd, saat: r.saat, sure: suresi(r) })),
       ...maclari.map((m) => ({ ad: m.ad, yer: m.yer, saat: m.saatler[0], sure: m.saatler.length })),
     ].filter((x) => x.saat < saat + sure && x.saat + x.sure > saat).sort((a, b) => a.saat - b.saat);
   };
@@ -225,7 +226,7 @@ export function sosyalIslemler({ depo, cekirdek, ders, turnuva, tesisler: tesisK
   const kismiYaz = (k, durum) => ({ id, telefon, ad, kayit }) => k.updateOne({ _id: id }, { $set: { telefon, ad, ...(durum ? { kayit } : {}) } });
   const hesapDepo = { ...depo, koleksiyon: (ad) => (Object.hasOwn(KISMI, ad) ? { ...depo.koleksiyon(ad), yaz: kismiYaz(KISMI[ad], ad === 'paket') } : depo.koleksiyon(ad)) };
   const hesap = hesapIslemleri({
-    ...ortak, depo: hesapDepo, roller: async (telefon) => ({ antrenor: (await ders.hocaliklar(telefon)).length > 0 }), oyuncu: oyuncuServisi, takip: takip.servis, dosyaSil,
+    ...ortak, depo: hesapDepo, roller: async (telefon) => ({ antrenor: !(await ders.ayrilabilir(telefon)) }), oyuncu: oyuncuServisi, takip: takip.servis, dosyaSil,
     ders: { ...ders.hesap, talebiGeriCek: (...a) => izle(() => ders.hesap.talebiGeriCek(...a)) },
     turnuva: { ...turnuva.hesap, cekil: (...a) => izle(() => turnuva.hesap.cekil(...a)) },
     davet: { ...davet, ayril: (...a) => izle(() => davet.ayril(...a)) },
@@ -233,7 +234,7 @@ export function sosyalIslemler({ depo, cekirdek, ders, turnuva, tesisler: tesisK
   });
 
   return {
-    islemler, izle, hesap, mac,
+    islemler, izle, hesap, mac, cakisanlar,
     /** Dakikada bir çalışır; uygulama kapalıyken de hatırlatmalar gönderilir. */
     async hatirlat() {
       for (const h of await hatirlatilacaklar()) await motor.hatirlat(h);

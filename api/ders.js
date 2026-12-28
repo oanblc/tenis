@@ -20,7 +20,7 @@ const ANTRENOR = nesne({ id: varsa(kimlikNo), ad: metin(60), telefon: metin(10) 
  * Antrenörler, ders paketleri ve dersler. Kurallar uygulamayla ortaktır.
  * rezYaz: rezervasyonu yazar ve gerekiyorsa oyuncuya SMS gönderir. smsGonder: bildirim ulaşmayan oyuncuya SMS gönderir.
  */
-export function dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ekle, rezYaz, smsGonder, yetkilisi, gunuDenetle }) {
+export function dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ekle, rezYaz, smsGonder, yetkilisi, gunuDenetle, mesgulSaatler }) {
   const paketler = depo.koleksiyon('paket');
   const rezler = depo.koleksiyon('rez2');
   const json = async (anahtar) => JSON.parse((await depo.oku(anahtar)) ?? 'null');
@@ -58,7 +58,7 @@ export function dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ek
       },
     },
     ayniHoca: async (tesisId, antrenorId) => hocaliklar(await hocaTelefonu(tesisId, antrenorId)),
-    calisma,
+    calisma, hocaTelefonu, mesgulSaatler,
     antrenorIzinleri: async (tesisId, antrenorId) => { const t = await hocaTelefonu(tesisId, antrenorId); return t ? izinOku(t) : []; },
   };
   const kur = (sirala) => dersIslemleri({ ...ic, sirayla: sirala });
@@ -119,6 +119,12 @@ export function dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ek
   };
   return {
     islemler, hocalar, hocaliklar, hocaTelefonu,
+    /** Süren paketi olan ya da tesisin paket sunabilmesi için gereken antrenör kaydından ayrılamaz. */
+    async ayrilabilir(telefon) {
+      for (const y of await hocaliklar(telefon)) if (await kadro.cikarmaEngeli(y.tesisId, y.antrenorId)) return false;
+      return true;
+    },
+    async ayril(telefon) { for (const y of await hocaliklar(telefon)) await kadro.antrenorCikar(y.tesisId, y.antrenorId); },
     hocaDersleri: async (telefon) => rezler.hepsi({ hoca: await hocaliklar(telefon) }),
     /** Hesap silinirken: yanıtlanmamış talepler geri çekilir. */
     hesap: { paketler: oku.oyuncu.paketler, talebiGeriCek: async (telefon, id) => sirada(await paketinki(id)).oyuncu.talebiGeriCek(telefon, id) },

@@ -6,6 +6,14 @@ export type Gorunum = 'oyuncu' | 'antrenor' | 'tesis' | 'yonetim';
 
 export const gorunumler = (k: Kullanici): Gorunum[] => ['oyuncu', ...(k.antrenor ? (['antrenor'] as const) : []), ...(k.tesisId ? (['tesis'] as const) : []), ...(k.yonetici ? (['yonetim'] as const) : [])];
 
+/** Uygulama açıkken kazanılan ya da kaldırılan antrenörlük ve tesis yetkisi. */
+export function yetkiDegisimi(eski: Kullanici, yeni: Kullanici, acikGorunum: Gorunum): { tur: 'eklendi' | 'kaldirildi'; gorunum: 'antrenor' | 'tesis' } | null {
+  const [once, sonra] = [gorunumler(eski), gorunumler(yeni)];
+  if (once.includes(acikGorunum) && !sonra.includes(acikGorunum) && (acikGorunum === 'antrenor' || acikGorunum === 'tesis')) return { tur: 'kaldirildi', gorunum: acikGorunum };
+  const yetki = (['tesis', 'antrenor'] as const).find((g) => sonra.includes(g) && !once.includes(g));
+  return yetki ? { tur: 'eklendi', gorunum: yetki } : null;
+}
+
 export type HataTuru = 'yanlis' | 'suresi-doldu' | 'cok-deneme' | 'bekle' | 'baglanti' | 'oturum';
 
 export class GirisHatasi extends Error {

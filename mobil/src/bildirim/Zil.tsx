@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { useOturum } from '@/giris/oturum';
+import { gorunumler } from '@/giris/servis';
 import { Cizim } from '@/tasarim/simge';
 import { renk, yazi } from '@/tasarim/tema';
 import { bildirimServisi, useVeri } from '@/tesis/veri';
@@ -16,16 +17,23 @@ export function useBildirimler() {
   const { kullanici, gorunum } = useOturum();
   const hedef = kullanici ? hedefi(kullanici, gorunum) : '';
   const sonuc = useVeri(`bildirim:${hedef}`, () => (hedef ? bildirimServisi.liste(hedef) : Promise.resolve([])));
+  // Kişinin açık olmayan görünümlerindeki gelişmeler de zilde sayılır.
+  const oteki = kullanici ? gorunumler(kullanici).filter((g) => g !== gorunum) : [];
+  const digerleri = useVeri(`bildirim-diger:${hedef}:${oteki.join()}`, async () =>
+    (await Promise.all(oteki.map(async (g) => ({ gorunum: g, adet: (await bildirimServisi.liste(hedefi(kullanici!, g))).filter((b) => !b.okundu).length })))).filter((d) => d.adet > 0));
+  const tazele = useRef(() => {});
+  tazele.current = () => { sonuc.tazele(); if (oteki.length > 0) digerleri.tazele(); };
   useEffect(() => {
-    const sayac = setInterval(sonuc.tazele, YOKLAMA_MS);
+    const sayac = setInterval(() => tazele.current(), YOKLAMA_MS);
     return () => clearInterval(sayac);
   }, []);
-  return { hedef, ...sonuc, okunmamis: sonuc.veri?.filter((b) => !b.okundu).length ?? 0 };
+  return { hedef, ...sonuc, digerleri: digerleri.veri ?? [], okunmamis: sonuc.veri?.filter((b) => !b.okundu).length ?? 0 };
 }
 
 /** Ana sayfaların başlığındaki bildirim düğmesi. */
 export function Zil() {
-  const { okunmamis } = useBildirimler();
+  const { okunmamis: kendi, digerleri } = useBildirimler();
+  const okunmamis = digerleri.reduce((n, d) => n + d.adet, kendi);
   return (
     <Pressable
       accessibilityRole="button"

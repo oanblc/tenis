@@ -5,6 +5,7 @@ import { geriGit } from '@/tasarim/geri';
 import { bildirimSayfasiniAc } from '@/bildirim/ac';
 import { BILDIRIM, SAKLAMA_GUN, gunlereAyir, saatDakika, type Bildirim } from '@/bildirim/kurallar';
 import { useBildirimler } from '@/bildirim/Zil';
+import { GORUNUM_ADI } from '@/giris/Gorunumler';
 import { useOturum } from '@/giris/oturum';
 import { gruplanir, useGrupta } from '@/tasarim/grup';
 import { Bolum, SatirDugme } from '@/tasarim/form';
@@ -15,9 +16,9 @@ import { bildirimServisi, useSimdi, useVeri } from '@/tesis/veri';
 
 export default function Bildirimler() {
   const simdi = useSimdi();
-  const { kullanici } = useOturum();
+  const { kullanici, gorunumSec } = useOturum();
   const telefon = kullanici?.telefon ?? '';
-  const { hedef, veri, hata, yenile, tazele, okunmamis } = useBildirimler();
+  const { hedef, veri, hata, yenile, tazele, okunmamis, digerleri } = useBildirimler();
   const { veri: ayar } = useVeri(`bildirim-ayar:${telefon}`, () => bildirimServisi.ayar(telefon));
   const ac = (b: Bildirim) => {
     bildirimServisi.okundu(hedef, b.id).catch(() => {}); // Okundu bilgisi yazılamazsa sayfa yine açılır.
@@ -29,6 +30,11 @@ export default function Bildirimler() {
         <View style={{ marginBottom: 20 }}>
           <SatirDugme simge="zil" zemin={renk.bekleme} ad="Telefon bildirimleri kapalı" not="Gelişmeleri anında öğrenmek için bildirimlere izin verebilirsiniz." bas={() => router.push('/bildirim-izni')} />
         </View>
+      )}
+      {digerleri.length > 0 && (
+        <Bolum ad="Diğer görünümler">
+          {digerleri.map((d) => <SatirDugme key={d.gorunum} simge="degistir" zemin={renk.lime} ad={GORUNUM_ADI[d.gorunum][0]} not={`${d.adet} okunmamış bildirim`} bas={() => gorunumSec(d.gorunum)} />)}
+        </Bolum>
       )}
       {hata ? (
         <Durum baslik="Bildirimler yüklenemedi" metin="Lütfen internet bağlantınızı kontrol ederek tekrar deneyiniz." dugme="Tekrar dene" bas={yenile} />

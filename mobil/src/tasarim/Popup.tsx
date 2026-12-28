@@ -25,6 +25,8 @@ const abone = (d: () => void) => {
 
 /** Karar gerektiren işlemlerden önce gösterilir. */
 export const sor = (baslik: string, metin?: string, dugmeler: PopupDugmesi[] = [{ text: 'Tamam' }], simge?: SimgeAdi) => degistir({ istek: { no: ++no, baslik, metin, dugmeler, simge } });
+/** Açık pencere varken kendiliğinden çıkan bir pencere onun yerini almamalıdır. */
+export const popupAcik = () => durum.istek !== null;
 /** Bilgi penceresi: görsel simgenin yerini alır, ek metnin altında yer alır. */
 export const goster = (baslik: string, metin: string, gorsel?: ReactNode, ek?: ReactNode) => degistir({ istek: { no: ++no, baslik, metin, gorsel, ek, dugmeler: [{ text: 'Kapat' }] } });
 /** İşlemin tamamlandığını ekranın üstünde kısa süre bildirir. */

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { adGecerli, adSade } from '../src/giris/ad';
 import { DENEME_KODU, TEKRAR_SANIYE, sahteServis } from '../src/giris/sahteServis';
-import { gorunumler } from '../src/giris/servis';
+import { gorunumler, yetkiDegisimi } from '../src/giris/servis';
 import { telefonBicimle, telefonGecerli, telefonSade } from '../src/giris/telefon';
 
 const NO = '5321234567';
@@ -87,4 +87,14 @@ test('antrenör kaydolmadan tanınır, yetkisi sonradan yenilenir', async () => 
   assert.deepEqual(gorunumler(k), ['oyuncu', 'antrenor']);
   delete rol.antrenor;
   assert.deepEqual(await servis.yetkileriYenile(k), { telefon: NO, ad: 'Kerem Aslan' });
+});
+
+test('uygulama açıkken verilen ve kaldırılan yetki bildirilir', () => {
+  const oyuncu = { telefon: '5000000002', ad: 'Ada Ak' };
+  const hoca = { ...oyuncu, antrenor: true };
+  assert.deepEqual(yetkiDegisimi(oyuncu, hoca, 'oyuncu'), { tur: 'eklendi', gorunum: 'antrenor' });
+  assert.deepEqual(yetkiDegisimi(hoca, oyuncu, 'antrenor'), { tur: 'kaldirildi', gorunum: 'antrenor' });
+  assert.equal(yetkiDegisimi(hoca, oyuncu, 'oyuncu'), null);
+  assert.equal(yetkiDegisimi(hoca, { ...hoca, ad: 'Ada Su' }, 'antrenor'), null);
+  assert.deepEqual(yetkiDegisimi({ ...oyuncu, tesisId: 't' }, { ...hoca, tesisId: 't' }, 'tesis'), { tur: 'eklendi', gorunum: 'antrenor' });
 });

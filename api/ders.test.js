@@ -112,3 +112,35 @@ test('özet yalnızca tesis yetkilisine açıktır; kort ve paket geliri, saatle
   await assert.rejects(is(ADA, 'panel.ozet', id, 'gecen7'), { durum: 403 });
   await assert.rejects(is(SAHIP, 'panel.ozet', id, 'yil'), { durum: 400 });
 });
+
+test('sonradan antrenör olan oyuncu kendisinden ders alamaz, dolu saatine ders ayrılamaz', async () => {
+  const s = await paketliKur();
+  const { is, id, t } = s;
+  assert.deepEqual(await t.roller(ADA.telefon), {});
+  await is(SAHIP, 'panel.antrenorKaydet', id, { ad: ADA.ad, telefon: ADA.telefon });
+  assert.deepEqual(await t.roller(ADA.telefon), { antrenor: true });
+  const { id: a } = (await is(SAHIP, 'panel.antrenorler', id)).find((x) => x.telefon === ADA.telefon);
+  await assert.rejects(is(ADA, 'ders.talepEt', { tesisId: id, ders: 5, antrenorId: a }), /aynı kişi/);
+  await assert.rejects(is(SAHIP, 'dersPanel.dogrudanTanimla', { telefon: ADA.telefon, ad: ADA.ad }, { tesisId: id, ders: 5, antrenorId: a }, null), /aynı kişi/);
+  const kendi = await paketAl(s);
+  await assert.rejects(is(SAHIP, 'dersPanel.aktarmaPlani', id, kendi, a), /aynı kişi/);
+
+  await is(ADA, 'rezervasyon.olustur', { tesisId: id, kortId: 'k1', gun: GUN, saat: 10, sure: 2, tutar: 1000 });
+  const p = await is(CAN, 'ders.talepEt', { tesisId: id, ders: 5, antrenorId: a });
+  await is(SAHIP, 'dersPanel.tanimla', id, p.id, a, 'Nakit');
+  const saatler = (await is(CAN, 'ders.uygunSaatler', p.id, GUN)).map((x) => x.saat);
+  assert.deepEqual([9, 10, 11, 12].map((x) => saatler.includes(x)), [true, false, false, true]);
+  await assert.rejects(is(CAN, 'ders.dersAyir', p.id, GUN, 11), { tur: 'dolu' });
+  await is(CAN, 'ders.dersAyir', p.id, GUN, 14);
+  assert.deepEqual((await is(ADA, 'rezervasyon.cakisanlar', { gun: GUN, saat: 14 })).map((x) => x.ad), ['Can Er ile ders']);
+});
+
+test('süren paketi olmayan antrenör hesabını silebilir ve listeden çıkar', async () => {
+  const s = await paketliKur();
+  const { is, id, t } = s;
+  await assert.rejects(t.hesapSiliniyor(HOCA.telefon), /Antrenör/, 'paket sunan tesisin tek antrenörü');
+  await is(SAHIP, 'panel.antrenorKaydet', id, { ad: ADA.ad, telefon: ADA.telefon });
+  await t.hesapSiliniyor(ADA.telefon);
+  assert.deepEqual((await is(SAHIP, 'panel.antrenorler', id)).map((a) => a.telefon), [HOCA.telefon]);
+  assert.deepEqual(await t.roller(ADA.telefon), {});
+});

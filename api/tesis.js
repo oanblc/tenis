@@ -8,7 +8,7 @@ import { Hata } from './hata.js';
 import { kayitDeposu, yeniNo } from './kayitlar.js';
 import { kilit } from './kilit.js';
 import {
-  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, adGecerli, adSade, antrenorHatasi, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, rezervasyonCekirdegi, telefonGecerli, trSimdi,
+  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, adGecerli, adSade, antrenorHatasi, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, rezervasyonCekirdegi, saatleri, telefonGecerli, trSimdi,
 } from './ortak.js';
 import { sosyalIslemler } from './sosyal.js';
 import { turnuvalar } from './turnuva.js';
@@ -121,7 +121,7 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   };
   const basvuru = (d) => ({ tesis: gorunum(d), yetkili: d.yetkili, dogrulama: d.dogrulama });
 
-  const ders = dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ekle: cekirdek.ekle, rezYaz, smsGonder, yetkilisi, gunuDenetle });
+  const ders = dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ekle: cekirdek.ekle, rezYaz, smsGonder, yetkilisi, gunuDenetle, mesgulSaatler: async (telefon, g) => new Set((await sosyal.cakisanlar(telefon, { gun: g, saat: 0, sure: 24 })).flatMap(saatleri)) });
   const sosyal = sosyalIslemler({ depo, cekirdek, ders, turnuva, tesisler, dosyaSil: (id) => ani?.dosyaSil(id), turnuvaKayitlari: sosyalKayitlari.turnuvaKayitlari, turnuvaMaclari: sosyalKayitlari.turnuvaMaclari, paketler: sosyalKayitlari.paketler, tesis, doluSaatler: cekirdek.doluSaatler, sirayla, simdi, rezervasyonlar, maclar: sosyalKayitlari.maclar, teklifler: sosyalKayitlari.teklifler, gonderim, yoneticiOlmali, gunuDenetle, tesisAc: yetkilisi });
   const ani = medya && anilar({ depo, simdi, sirayla, medya, mac: sosyal.mac });
 
@@ -246,6 +246,7 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
       const engel = (m) => new RezervasyonHatasi('degistirilemez', m);
       if (await tesisler.findOne({ 'yetkili.telefon': telefon })) throw engel('Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.');
       await sosyal.hesap.sil(telefon);
+      await ders.ayril(telefon);
       await sosyalKayitlari.cihazlar.deleteMany({ telefon });
       await sosyalKayitlari.degerler.deleteOne({ _id: `izin_${telefon}` });
       await sosyalKayitlari.degerler.deleteMany({ tur: 'bilplan', no: { $regex: new RegExp(`_${telefon}$`) } });

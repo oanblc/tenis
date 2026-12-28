@@ -92,7 +92,7 @@ export const BILDIRIM = {
   tesisYayin: t('onay', (p: { tesis: string }) => ['Tesisiniz yayımlandı', `${p.tesis} artık oyuncuların tesis listesinde yer almaktadır.`]),
   tesisDuzeltme: t('uyari', (p: { tesis: string }) => ['Tesis bilgileriniz için düzeltme gerekiyor', `${p.tesis} ile ilgili açıklamayı inceleyerek bilgilerinizi yeniden gönderebilirsiniz.`]),
   // Antrenör
-  hocaEklendi: t('bina', (p: { tesis: string }) => ['Antrenör olarak eklendiniz', `${p.tesis} sizi antrenör olarak eklemiştir. Ders verebilmeniz için çalışma saatlerinizi belirtmeniz gerekmektedir.`]),
+  hocaEklendi: t('bina', (p: { tesis: string }) => ['Antrenör olarak eklendiniz', `${p.tesis} sizi antrenör olarak eklemiştir. Çalışma saatlerinizi belirtmediğiniz sürece tesisin açık olduğu bütün saatlere ders ayrılabilir.`]),
   hocaDers: t('dersler', (p: { ad: string; an: string; tesis: string; kort: string }) => ['Yeni ders', `${p.ad}, ${p.an}, ${p.tesis}, ${p.kort}.`]),
   hocaIptal: t('kapali', (p: { ad: string; an: string }) => ['Ders iptal edildi', `${p.ad}, ${p.an}. Bu saat yeniden uygun duruma gelmiştir.`]),
   hocaAktarildi: t('degistir', (p: { ad: string; an: string }) => ['Ders başka bir antrenöre aktarıldı', `${p.ad}, ${p.an} dersi programınızdan çıkarılmıştır.`]),

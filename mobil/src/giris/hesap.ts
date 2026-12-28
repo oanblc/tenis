@@ -94,8 +94,10 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
     // Sona eren takipler de numarayı taşır.
     const takipler = koleksiyon<{ id: string; telefon: string }>(depo, 'takip');
     for (const t of await takipler.hepsi({ kisi: telefon })) if (t.telefon === telefon) await takipler.sil(t.id);
-    const kutu = koleksiyon<{ id: string }>(depo, `bil_o_${telefon}`);
-    for (const b of await kutu.hepsi()) await kutu.sil(b.id);
+    for (const g of ['o', 'a']) {
+      const kutu = koleksiyon<{ id: string }>(depo, `bil_${g}_${telefon}`);
+      for (const b of await kutu.hepsi()) await kutu.sil(b.id);
+    }
     await depo.yaz(`bilayar_${telefon}`, 'null');
   }
 
@@ -108,7 +110,7 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
     async sil(telefon) {
       const rol = await roller(telefon);
       if (rol.tesisId) throw hata('Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.');
-      if (rol.antrenor) throw hata('Antrenör olarak tanımlısınız. Hesabınızın silinebilmesi için tesisin sizi antrenör listesinden çıkarması gerekmektedir.');
+      if (rol.antrenor) throw hata('Antrenörlük kaydınız kullanımda olduğu için hesabınız silinememektedir. Hesabınızı, tesisiniz ders paketlerinizi başka bir antrenöre aktarıp sizi listeden çıkardıktan sonra silebilirsiniz.');
       if (rol.yonetici) throw hata('Platform yöneticisi hesabı uygulamadan silinemez.');
       const ms = simdi();
       const kayitlar = (await oyuncu.listele(telefon)).filter((r) => acik(r, ms));

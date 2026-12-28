@@ -9,6 +9,7 @@ import { bildirimSayfasiniAc } from '@/bildirim/ac';
 import { hedefi } from '@/bildirim/kurallar';
 import { bildirimleriDinle, telefonuKaydet, type AcilacakBildirim } from '@/bildirim/telefon';
 import { OturumSaglayici, useOturum } from '@/giris/oturum';
+import { gorunumler } from '@/giris/servis';
 import { izinleriAktar } from '@/izin/cihaz';
 import { KonumSaglayici } from '@/konum/Konum';
 import { bekleyenKod, qrdakiKod } from '@/mac/kodBaglantisi';
@@ -34,7 +35,7 @@ export default function Kok() {
 }
 
 function Yollar() {
-  const { yukleniyor, kullanici, gorunum, gorunumSec } = useOturum();
+  const { yukleniyor, kullanici, gorunum, gorunumSec, yetkileriYenile } = useOturum();
   const [yaziHazir, yaziHatasi] = useFonts({ Geist_300Light, Geist_400Regular, Geist_500Medium });
   const [sesHazir, setSesHazir] = useState(false);
   useEffect(() => void sesHazirlaniyor.then(() => setSesHazir(true)), []);
@@ -59,6 +60,11 @@ function Yollar() {
     if (!hazir || !kullanici || !dokunulan) return;
     const istenen = dokunulan.hedef.startsWith('t_') ? 'tesis' : dokunulan.hedef.startsWith('a_') ? 'antrenor' : 'oyuncu';
     if (hedefi(kullanici, istenen) === dokunulan.hedef) {
+      if (!gorunumler(kullanici).includes(istenen)) {
+        // Yetki yeni verilmiş olabilir; verilmemişse bildirim açılmaz.
+        void yetkileriYenile(istenen).catch(() => null).then((k) => { if (!k || !gorunumler(k).includes(istenen)) setDokunulan(null); });
+        return;
+      }
       if (gorunum !== istenen) return void gorunumSec(istenen);
       bildirimSayfasiniAc(dokunulan.yol);
     }

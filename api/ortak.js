@@ -444,7 +444,7 @@ var BILDIRIM = {
   tesisYayin: t("onay", (p) => ["Tesisiniz yayımlandı", `${p.tesis} artık oyuncuların tesis listesinde yer almaktadır.`]),
   tesisDuzeltme: t("uyari", (p) => ["Tesis bilgileriniz için düzeltme gerekiyor", `${p.tesis} ile ilgili açıklamayı inceleyerek bilgilerinizi yeniden gönderebilirsiniz.`]),
   // Antrenör
-  hocaEklendi: t("bina", (p) => ["Antrenör olarak eklendiniz", `${p.tesis} sizi antrenör olarak eklemiştir. Ders verebilmeniz için çalışma saatlerinizi belirtmeniz gerekmektedir.`]),
+  hocaEklendi: t("bina", (p) => ["Antrenör olarak eklendiniz", `${p.tesis} sizi antrenör olarak eklemiştir. Çalışma saatlerinizi belirtmediğiniz sürece tesisin açık olduğu bütün saatlere ders ayrılabilir.`]),
   hocaDers: t("dersler", (p) => ["Yeni ders", `${p.ad}, ${p.an}, ${p.tesis}, ${p.kort}.`]),
   hocaIptal: t("kapali", (p) => ["Ders iptal edildi", `${p.ad}, ${p.an}. Bu saat yeniden uygun duruma gelmiştir.`]),
   hocaAktarildi: t("degistir", (p) => ["Ders başka bir antrenöre aktarıldı", `${p.ad}, ${p.an} dersi programınızdan çıkarılmıştır.`]),
@@ -1191,8 +1191,10 @@ function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, rakip, 
     }
     const takipler = koleksiyon(depo, "takip");
     for (const t2 of await takipler.hepsi({ kisi: telefon })) if (t2.telefon === telefon) await takipler.sil(t2.id);
-    const kutu = koleksiyon(depo, `bil_o_${telefon}`);
-    for (const b of await kutu.hepsi()) await kutu.sil(b.id);
+    for (const g of ["o", "a"]) {
+      const kutu = koleksiyon(depo, `bil_${g}_${telefon}`);
+      for (const b of await kutu.hepsi()) await kutu.sil(b.id);
+    }
     await depo.yaz(`bilayar_${telefon}`, "null");
   }
   return {
@@ -1203,7 +1205,7 @@ function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, rakip, 
     async sil(telefon) {
       const rol = await roller(telefon);
       if (rol.tesisId) throw hata2("Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.");
-      if (rol.antrenor) throw hata2("Antrenör olarak tanımlısınız. Hesabınızın silinebilmesi için tesisin sizi antrenör listesinden çıkarması gerekmektedir.");
+      if (rol.antrenor) throw hata2("Antrenörlük kaydınız kullanımda olduğu için hesabınız silinememektedir. Hesabınızı, tesisiniz ders paketlerinizi başka bir antrenöre aktarıp sizi listeden çıkardıktan sonra silebilirsiniz.");
       if (rol.yonetici) throw hata2("Platform yöneticisi hesabı uygulamadan silinemez.");
       const ms = simdi();
       const kayitlar = (await oyuncu.listele(telefon)).filter((r) => acik(r, ms));
@@ -2875,7 +2877,7 @@ function ornekAntrenor({ simdi, sirayla, rezler, paketler, hocaliklar, notOku, n
 
 // src/ders/ornekServis.ts
 var hata7 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
-function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoca, calisma, antrenorIzinleri, ekle }) {
+function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoca, hocaTelefonu, mesgulSaatler: mesgulSaatler2, calisma, antrenorIzinleri, ekle }) {
   const ozetle = async (ipucu, uygun) => {
     const liste = (await paketler.hepsi(ipucu)).filter(uygun);
     const dersler = liste.length > 0 ? await rezler.hepsi({ paketId: liste.map((p) => p.id) }) : [];
@@ -2903,6 +2905,13 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
     const r = await rezler.oku(id);
     return r?.tesisId === tesisId && r.ders ? { r, ders: r.ders } : null;
   };
+  const kendisiOlmasin = async (telefon, tesisId, antrenorId) => {
+    if (telefon && telefon === await hocaTelefonu(tesisId, antrenorId)) throw hata7("Öğrenci ve antrenör aynı kişi olamaz. Lütfen farklı bir antrenör seçiniz.");
+  };
+  const hocaMesgul = async (tesisId, antrenorId, gun) => {
+    const telefon = await hocaTelefonu(tesisId, antrenorId);
+    return telefon ? mesgulSaatler2(telefon, gun) : /* @__PURE__ */ new Set();
+  };
   async function secimiBul({ tesisId, ders, antrenorId }) {
     const tesis = await tesisler().tesis(tesisId);
     const secenek = tesis?.paketler.find((x) => x.ders === ders);
@@ -2916,10 +2925,11 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
     if (!tesis) throw hata7("Tesis bulunamadı.");
     if (hoca.length === 0 || p.sonGun === null || gun > p.sonGun || izinli(izinler, gun)) return { tesis, saatler: [] };
     const ms = simdi();
+    const baska = await hocaMesgul(p.tesisId, p.antrenorId, gun);
     const mesgul = new Set(kayitlar.filter((r) => r.gun === gun && acik(r, ms) && hoca.some((h) => h.tesisId === r.tesisId && h.antrenorId === r.ders?.antrenorId)).map((r) => r.saat));
     const bul = /* @__PURE__ */ new Map();
     for (const k of tesis.kortlar)
-      for (const saat of bosSaatler(tesis, k.id, gun, dolu, ms)) if (!mesgul.has(saat) && !bul.has(saat) && calisiyor(hafta, gun, saat)) bul.set(saat, { saat, kortId: k.id, kortAd: k.ad });
+      for (const saat of bosSaatler(tesis, k.id, gun, dolu, ms)) if (!mesgul.has(saat) && !baska.has(saat) && !bul.has(saat) && calisiyor(hafta, gun, saat)) bul.set(saat, { saat, kortId: k.id, kortAd: k.ad });
     return { tesis, saatler: [...bul.values()].sort((a, b) => a.saat - b.saat) };
   }
   const baslamayanlar = async (paketId) => (await rezler.hepsi({ paketId })).filter((r) => r.ders?.paketId === paketId && r.kayit === "onayli" && simdi() < baslangicMs(r.gun, r.saat));
@@ -2927,10 +2937,13 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
     const paket = await tesisPaketi(tesisId, id, "aktif");
     const antrenor = (await tesisler().tesis(tesisId))?.antrenorler.find((x) => x.id === antrenorId);
     if (!antrenor || antrenorId === paket.antrenorId) throw hata7("Paketin aktarılacağı antrenör seçilmelidir.");
+    await kendisiOlmasin(paket.telefon, tesisId, antrenorId);
     const hoca = await ayniHoca(tesisId, antrenorId);
     const [dersler, hafta, izinler, hepsi] = await Promise.all([baslamayanlar(id), calisma(tesisId, antrenorId), antrenorIzinleri(tesisId, antrenorId), rezler.hepsi({ hoca })]);
     const dolu = (r) => hepsi.some((x) => x.gun === r.gun && x.saat === r.saat && acik(x, simdi()) && hoca.some((h) => h.tesisId === x.tesisId && h.antrenorId === x.ders?.antrenorId));
-    const uygun = (r) => !dolu(r) && !izinli(izinler, r.gun) && calisiyor(hafta, r.gun, r.saat);
+    const baska = /* @__PURE__ */ new Map();
+    for (const { gun } of dersler) if (!baska.has(gun)) baska.set(gun, await hocaMesgul(tesisId, antrenorId, gun));
+    const uygun = (r) => !dolu(r) && !baska.get(r.gun)?.has(r.saat) && !izinli(izinler, r.gun) && calisiyor(hafta, r.gun, r.saat);
     const plan = { aktarilan: dersler.filter(uygun).map((r) => r.id), iptal: dersler.filter((r) => !uygun(r)).map((r) => r.id) };
     return { paket, antrenor, dersler, plan };
   }
@@ -2940,6 +2953,7 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
       paket: oyuncununki,
       talepEt: (kisi, secim) => sirayla(async () => {
         const { tesis, bilgi } = await secimiBul(secim);
+        await kendisiOlmasin(kisi.telefon, secim.tesisId, secim.antrenorId);
         if (tesis.yayinda === false) throw hata7("Bu tesis şu anda paket talebi almamaktadır.");
         if ((await paketler.hepsi({ kisi: kisi.telefon })).some((p) => p.telefon === kisi.telefon && p.tesisId === secim.tesisId && p.kayit === "talep")) {
           throw new RezervasyonHatasi("sinir", "Bu tesiste yanıt bekleyen bir paket talebiniz bulunmaktadır.");
@@ -2990,10 +3004,12 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
         const tesis = await tesisler().tesis(tesisId);
         const antrenor = tesis?.antrenorler.find((x) => x.id === antrenorId);
         if (!tesis || !antrenor) throw hata7("Seçtiğiniz antrenör artık tanımlı değildir.");
+        await kendisiOlmasin(p.telefon, tesisId, antrenorId);
         await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: "aktif", odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
       }),
       dogrudanTanimla: (kisi, secim, odeme) => sirayla(async () => {
         const { tesis, bilgi } = await secimiBul(secim);
+        await kendisiOlmasin(kisi.telefon, secim.tesisId, secim.antrenorId);
         return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: "aktif", odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
       }),
       reddet: (tesisId, id) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "talep"), kayit: "reddedildi" })),
@@ -3669,7 +3685,19 @@ var gecersiz3 = (sorun) => {
   if (sorun) throw new RezervasyonHatasi("gecersiz", sorun);
 };
 function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocalar, hocalarYaz, calisma, izinOku, izinYaz }) {
+  async function cikarmaEngeli(tesisId, id) {
+    const kendi = (await paketler.hepsi({ tesisId })).filter((p) => p.tesisId === tesisId && p.antrenorId === id);
+    const kayitlar = kendi.length > 0 ? await rezler.hepsi({ paketId: kendi.map((p) => p.id) }) : [];
+    const engel = kendi.find((p) => {
+      const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
+      return durum === "talep" || durum === "aktif" || durum === "suresi-doldu" && p.uzatma === "istendi";
+    });
+    if (engel) return engel.kayit === "talep" ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`;
+    const t2 = await tesis(tesisId);
+    return t2 ? ayarHatasi({ ...t2, antrenorler: (await hocalar(tesisId)).filter((a) => a.id !== id) }) : null;
+  }
   return {
+    cikarmaEngeli,
     antrenorler: async (tesisId) => Promise.all((await hocalar(tesisId)).map(async (a) => ({ ...a, saatler: await calisma(tesisId, a.id), izinler: await izinOku(a.telefon) }))),
     antrenorKaydet: (tesisId, { id, ad, telefon }) => sirayla(tesisId, async () => {
       const liste = await hocalar(tesisId);
@@ -3682,17 +3710,8 @@ function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocalar, hoca
       await hocalarYaz(tesisId, son);
     }),
     antrenorCikar: (tesisId, id) => sirayla(tesisId, async () => {
-      const kendi = (await paketler.hepsi({ tesisId })).filter((p) => p.tesisId === tesisId && p.antrenorId === id);
-      const kayitlar = kendi.length > 0 ? await rezler.hepsi({ paketId: kendi.map((p) => p.id) }) : [];
-      const engel = kendi.find((p) => {
-        const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
-        return durum === "talep" || durum === "aktif" || durum === "suresi-doldu" && p.uzatma === "istendi";
-      });
-      if (engel) gecersiz3(engel.kayit === "talep" ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`);
-      const son = (await hocalar(tesisId)).filter((a) => a.id !== id);
-      const t2 = await tesis(tesisId);
-      if (t2) gecersiz3(ayarHatasi({ ...t2, antrenorler: son }));
-      await hocalarYaz(tesisId, son);
+      gecersiz3(await cikarmaEngeli(tesisId, id));
+      await hocalarYaz(tesisId, (await hocalar(tesisId)).filter((a) => a.id !== id));
     })
   };
 }
@@ -3748,6 +3767,7 @@ export {
   paketIptalMetni,
   ornekRakip as rakipIslemleri,
   rezervasyonCekirdegi,
+  saatleri,
   ornekSikayet as sikayetIslemleri,
   suresi,
   ornekTakip as takipIslemleri,

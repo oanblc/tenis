@@ -133,7 +133,7 @@ Tesis onayı gereken saatlerde kabul bildiriminin sonunda "Kort talebiniz tesisi
 
 | Ne zaman | Bildirim | Açılan sayfa | Gönderim |
 |---|---|---|---|
-| Bir tesis antrenör olarak eklediğinde | **Antrenör olarak eklendiniz**<br>Çınaraltı Tenis sizi antrenör olarak eklemiştir. Ders verebilmeniz için çalışma saatlerinizi belirtmeniz gerekmektedir. | Çalışma saatleri | Hemen |
+| Bir tesis antrenör olarak eklediğinde | **Antrenör olarak eklendiniz**<br>Çınaraltı Tenis sizi antrenör olarak eklemiştir. Çalışma saatlerinizi belirtmediğiniz sürece tesisin açık olduğu bütün saatlere ders ayrılabilir. | Çalışma saatleri | Hemen |
 | Öğrenci ders ayırdığında | **Yeni ders**<br>Mert Can, 27 Aralık Pazar 19:00, Çınaraltı Tenis, Kort 2. | Ders ayrıntısı | Hemen |
 | Ders iptal edildiğinde | **Ders iptal edildi**<br>Mert Can, 27 Aralık Pazar 19:00. Bu saat yeniden uygun duruma gelmiştir. | Programım | Hemen |
 | Tesis dersi başka bir antrenöre aktardığında | **Ders başka bir antrenöre aktarıldı**<br>Mert Can, 27 Aralık Pazar 19:00 dersi programınızdan çıkarılmıştır. | Programım | Hemen |

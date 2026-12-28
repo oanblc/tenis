@@ -1,15 +1,17 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
-import { sor } from '@/tasarim/Popup';
+import { popupAcik, sor } from '@/tasarim/Popup';
 import { hesapServisi, roller } from '@/tesis/veri';
 
 import { apiServisi } from './apiServisi';
 import { sahteServis } from './sahteServis';
-import { GirisHatasi, gorunumler, type GirisServisi, type Gorunum, type Kullanici } from './servis';
+import { GirisHatasi, gorunumler, yetkiDegisimi, type GirisServisi, type Gorunum, type Kullanici } from './servis';
 import { smsHizmeti } from './smsBaglantisi';
 
 const OTURUM = 'oturum';
+const YETKI_YOKLAMA_MS = 60_000;
 
 /** Yalnızca geliştirmede: tek cihazda her rolü denemek için. */
 export const ORNEK_HESAPLAR = [
@@ -35,7 +37,7 @@ type Oturum = {
   gorunum: Gorunum;
   gorunumSec(g: Gorunum): Promise<void>;
   /** Tesisin sonradan verdiği yetkileri alır; gecis verilirse yetki varsa o görünüm açılır. */
-  yetkileriYenile(gecis?: Gorunum): Promise<void>;
+  yetkileriYenile(gecis?: Gorunum): Promise<Kullanici | null>;
   /** Kişi kayda tesisini eklemek için başladıysa giriş sonrası tesis kaydı açılır. */
   tesisNiyeti: boolean;
   setTesisNiyeti(v: boolean): void;
@@ -114,7 +116,7 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
         if (kullanici) await ac(kullanici, g);
       },
       async yetkileriYenile(gecis) {
-        if (!kullanici) return;
+        if (!kullanici) return null;
         const yeni = await servis.yetkileriYenile(kullanici).catch(async (e) => {
           if (!(e instanceof GirisHatasi && e.tur === 'oturum')) throw e;
           // Hesap başka bir cihazdan silinmiş veya oturumun süresi dolmuş olabilir.
@@ -124,10 +126,24 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
           }
           return null;
         });
-        if (!yeni) return;
+        if (!yeni) return null;
         // Yanıt beklenirken oturum kapanmış ya da değişmiş olabilir.
-        if (acikTelefon.current !== yeni.telefon) return;
+        if (acikTelefon.current !== yeni.telefon) return null;
+        const degisim = gecis ? null : yetkiDegisimi(kullanici, yeni, gorunum);
+        // Açık bir soru varsa değişiklik bir sonraki yoklamada bildirilir.
+        if (degisim && popupAcik()) return kullanici;
         if (gecis || JSON.stringify(yeni) !== JSON.stringify(kullanici)) await ac(yeni, gecis ?? (gorunumler(yeni).includes(gorunum) ? gorunum : 'oyuncu'));
+        if (degisim) {
+          const { tur, gorunum: yetki } = degisim;
+          const antrenor = yetki === 'antrenor';
+          if (tur === 'kaldirildi') sor(antrenor ? 'Antrenörlük kaydınız sona erdi' : 'Tesis yetkiniz sona erdi', `${antrenor ? 'Tesis, sizi antrenör listesinden çıkarmıştır.' : 'Tesisin yetkilisi olarak tanımlı değilsiniz.'} Uygulamayı oyuncu görünümüyle kullanmaya devam edebilirsiniz.`);
+          else
+            sor(antrenor ? 'Antrenör olarak eklendiniz' : 'Tesis yetkilisi oldunuz', `${antrenor ? 'Ders programınız ve çalışma saatleriniz antrenör görünümünde yer alır.' : 'Takvim ve onay talepleri tesis görünümünde yer alır.'} Oyuncu hesabınız değişmemiştir. Hesabım sayfasından görünümler arasında geçiş yapabilirsiniz.`, [
+              { text: 'Daha sonra', style: 'cancel' },
+              { text: antrenor ? 'Antrenör görünümünü aç' : 'Tesis görünümünü aç', onPress: () => void ac(yeni, yetki) },
+            ], antrenor ? 'dersler' : 'bina');
+        }
+        return yeni;
       },
       tesisNiyeti,
       setTesisNiyeti,
@@ -186,6 +202,19 @@ export function OturumSaglayici({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (kayit) deger.yetkileriYenile().catch(() => {});
   }, [kayit?.kullanici.telefon]);
+
+  // Tesis, kişi uygulamayı kullanırken antrenör ekleyebilir veya çıkarabilir.
+  const guncel = useRef(deger);
+  guncel.current = deger;
+  useEffect(() => {
+    const yokla = () => void (AppState.currentState === 'active' && guncel.current.kullanici && guncel.current.yetkileriYenile().catch(() => {}));
+    const sayac = setInterval(yokla, YETKI_YOKLAMA_MS);
+    const abonelik = AppState.addEventListener('change', yokla);
+    return () => {
+      clearInterval(sayac);
+      abonelik.remove();
+    };
+  }, []);
 
   return <Baglam value={deger}>{children}</Baglam>;
 }

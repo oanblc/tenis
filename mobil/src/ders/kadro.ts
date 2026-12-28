@@ -23,8 +23,22 @@ const gecersiz = (sorun: string | null) => {
 };
 
 /** Tesisin antrenör listesi. */
-export function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocalar, hocalarYaz, calisma, izinOku, izinYaz }: Ic): Pick<PanelServisi, 'antrenorler' | 'antrenorKaydet' | 'antrenorCikar'> {
+export function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocalar, hocalarYaz, calisma, izinOku, izinYaz }: Ic): Pick<PanelServisi, 'antrenorler' | 'antrenorKaydet' | 'antrenorCikar'> & { cikarmaEngeli(tesisId: string, id: string): Promise<string | null> } {
+  async function cikarmaEngeli(tesisId: string, id: string): Promise<string | null> {
+    const kendi = (await paketler.hepsi({ tesisId })).filter((p) => p.tesisId === tesisId && p.antrenorId === id);
+    const kayitlar = kendi.length > 0 ? await rezler.hepsi({ paketId: kendi.map((p) => p.id) }) : [];
+    // Tamamlanan veya süresi dolan paketler engel değildir; süre uzatma talebi bekleyenler engeldir.
+    const engel = kendi.find((p) => {
+      const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
+      return durum === 'talep' || durum === 'aktif' || (durum === 'suresi-doldu' && p.uzatma === 'istendi');
+    });
+    if (engel) return engel.kayit === 'talep' ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`;
+    const t = await tesis(tesisId);
+    return t ? ayarHatasi({ ...t, antrenorler: (await hocalar(tesisId)).filter((a) => a.id !== id) }) : null;
+  }
+
   return {
+    cikarmaEngeli,
     antrenorler: async (tesisId) => Promise.all((await hocalar(tesisId)).map(async (a) => ({ ...a, saatler: await calisma(tesisId, a.id), izinler: await izinOku(a.telefon) }))),
     antrenorKaydet: (tesisId, { id, ad, telefon }) =>
       sirayla(tesisId, async () => {
@@ -40,18 +54,8 @@ export function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocala
       }),
     antrenorCikar: (tesisId, id) =>
       sirayla(tesisId, async () => {
-        const kendi = (await paketler.hepsi({ tesisId })).filter((p) => p.tesisId === tesisId && p.antrenorId === id);
-        const kayitlar = kendi.length > 0 ? await rezler.hepsi({ paketId: kendi.map((p) => p.id) }) : [];
-        // Tamamlanan veya süresi dolan paketler engel değildir; süre uzatma talebi bekleyenler engeldir.
-        const engel = kendi.find((p) => {
-          const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
-          return durum === 'talep' || durum === 'aktif' || (durum === 'suresi-doldu' && p.uzatma === 'istendi');
-        });
-        if (engel) gecersiz(engel.kayit === 'talep' ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`);
-        const son = (await hocalar(tesisId)).filter((a) => a.id !== id);
-        const t = await tesis(tesisId);
-        if (t) gecersiz(ayarHatasi({ ...t, antrenorler: son }));
-        await hocalarYaz(tesisId, son);
+        gecersiz(await cikarmaEngeli(tesisId, id));
+        await hocalarYaz(tesisId, (await hocalar(tesisId)).filter((a) => a.id !== id));
       }),
   };
 }
