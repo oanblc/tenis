@@ -12,6 +12,10 @@ export const sormadanCik = (cik: () => void = geriGit) => {
   cik();
 };
 
+type Engel = { data: { action: any }; repeat?: () => void };
+/** SDK 58'de engellenen işlem yalnızca repeat ile geçer; dispatch yeniden engellenir ve sonsuz döngüye girer. SDK 57'de repeat bulunmaz. */
+const gec = ({ data, repeat }: Engel, gonder: (islem: any) => void) => (repeat ? repeat() : gonder(data.action));
+
 const cikisSor = (cik: () => void) =>
   sor('Değişiklikler kaydedilmedi', 'Sayfadan çıkarsanız yaptığınız değişiklikler kaybolacaktır.', [
     { text: 'Düzenlemeye devam et', style: 'cancel' },
@@ -24,9 +28,11 @@ export function useDegisti(deger: unknown): boolean {
   const ilk = useRef(simdiki);
   const degisti = simdiki !== ilk.current;
   const gezinme = useNavigation();
-  usePreventRemove(degisti, ({ data }) => {
-    if (Date.now() < izinliye) return gezinme.dispatch(data.action);
-    cikisSor(() => gezinme.dispatch(data.action));
+  usePreventRemove(degisti, (engel: Engel) => {
+    const cik = () => gec(engel, gezinme.dispatch);
+    if (Date.now() < izinliye) return cik();
+    // Sayfadaki ikinci koruma yeniden sormaz.
+    cikisSor(() => sormadanCik(cik));
   });
   return degisti;
 }
@@ -35,6 +41,6 @@ export function useDegisti(deger: unknown): boolean {
 export function useAltSayfa(acik: boolean, degisti: boolean, kapat: () => void): () => void {
   const gezinme = useNavigation();
   const geri = () => (degisti ? cikisSor(kapat) : kapat());
-  usePreventRemove(acik, ({ data }) => (Date.now() < izinliye ? gezinme.dispatch(data.action) : geri()));
+  usePreventRemove(acik, (engel: Engel) => (Date.now() < izinliye ? gec(engel, gezinme.dispatch) : geri()));
   return geri;
 }
