@@ -9,6 +9,9 @@
   const guncel = bul('guncel');
   let sonVeri = '';
   let kategori = 0;
+  let veri;
+  const istenenGun = new URLSearchParams(location.search).get('gun') ?? '';
+  let seciliGun = /^\d{4}-\d{2}-\d{2}$/.test(istenenGun) && !Number.isNaN(Date.parse(istenenGun)) ? istenenGun : null;
   let sayac;
 
   const oge = (ad, sinif, ...ic) => {
@@ -23,22 +26,53 @@
     return e;
   };
 
-  function macKarti(m, turnuvasiz) {
-    const alt = [m.turnuva && !turnuvasiz && m.turnuva.ad, !turnuvasiz && m.bicim, !m.turnuva && m.yer, turnuvasiz && m.yer.split(', ').slice(1).join(', '), [(turnuvasiz || m.durum === 'bitti') && m.tarih, m.saat].filter(Boolean).join(' '), m.not].filter(Boolean).join(', ');
-    return oge('article', 'mac',
-      oge('div', 'bilgi', oge('span', '', alt), m.durum !== 'bitti' && oge('span', `durum ${m.durum}`, DURUM[m.durum])),
-      ...(m.setler.length === 0 && !m.puan && m.kazanan === null ? [oge('div', 'oyuncu', m.oyuncular.join(' - '))] : [0, 1].map((t) => oge('div', `oyuncu${m.kazanan === 1 - t ? ' yenik' : ''}`,
-        oge('span', 'ad', m.oyuncular[t], m.kazanan === t && gorunmez(', kazanan')),
-        m.servis === t && oge('span', 'servis', gorunmez('servis atıyor')),
-        ...m.setler.map((s) => oge('span', `set${s[t] < s[1 - t] ? ' az' : ''}`, s[t])),
-        m.puan && oge('span', 'puan', m.puan[t])))));
+  /** Maç tek satırdır: zaman, oyuncular arasında skor, bilgi. */
+  function macSatiri(m, turnuvasiz) {
+    const zaman = [(turnuvasiz || m.durum === 'bitti') && m.tarih, m.saat].filter(Boolean).join(' ');
+    const bilgi = [m.turnuva && !turnuvasiz && m.turnuva.ad, !turnuvasiz && m.bicim, !m.turnuva && m.yer, turnuvasiz && m.yer.split(', ').slice(1).join(', '), m.not].filter(Boolean).join(', ');
+    const ad = (t) => oge('span', `ad ${t === 0 ? 'sol' : 'sag'}${m.kazanan === null ? '' : m.kazanan === t ? ' galip' : ' yenik'}`,
+      oge('span', '', m.oyuncular[t]),
+      m.kazanan === t && gorunmez(', kazanan'),
+      m.servis === t && oge('span', 'servis', gorunmez('servis atıyor')));
+    return oge('li', 'mac',
+      oge('span', 'zaman', zaman), ad(0),
+      oge('span', 'sonuc', ...(m.setler.length > 0 ? m.setler.map((s) => oge('span', '', `${s[0]}-${s[1]}`)) : [m.puan ? null : '-']), m.puan && oge('span', 'puan', `${m.puan[0]}-${m.puan[1]}`)),
+      ad(1),
+      oge('span', 'bilgi', bilgi && oge('span', '', bilgi), m.durum !== 'bitti' && oge('span', `durum ${m.durum}`, DURUM[m.durum])));
   }
+  const macListesi = (dizi, turnuvasiz) => oge('ul', 'maclar', ...dizi.map((m) => macSatiri(m, turnuvasiz)));
   const bolum = (ad, ...ic) => oge('section', '', oge('h2', '', ad), ...ic);
-  const maclar = (ad, dizi, turnuvasiz) => (dizi.length > 0 ? bolum(ad, oge('div', 'izgara', ...dizi.map((m) => macKarti(m, turnuvasiz)))) : null);
+  const maclar = (ad, dizi, turnuvasiz) => (dizi.length > 0 ? bolum(ad, macListesi(dizi, turnuvasiz)) : null);
   const bos = (metin) => oge('p', 'bos', metin);
 
+  const gunYaz = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+
+  function gunSec(gun) {
+    seciliGun = gun;
+    history.replaceState(null, '', gun ? `?gun=${gun}` : location.pathname);
+    ciz(veri);
+    liste.querySelector('.gunler [aria-pressed=true]')?.focus();
+  }
+
+  /** Bugün ile maç bulunan günler; seçili gün, maçları listeden düşse de gösterilir. */
+  function gunSuzgeci(v) {
+    const [bugun, dun] = [gunYaz(v.zaman), gunYaz(v.zaman - 864e5)];
+    const adi = (g) => (g === bugun ? 'Bugün' : g === dun ? 'Dün' : new Date(`${g}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+    const gunler = [...new Set([bugun, ...v.maclar.map((m) => m.gun), ...(seciliGun ? [seciliGun] : [])])].sort().reverse();
+    const kutu = oge('div', 'kategoriler gunler', ...[null, ...gunler].map((g) => {
+      const b = oge('button', '', g ? adi(g) : 'Bütün günler');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(g === seciliGun));
+      b.onclick = () => gunSec(g);
+      return b;
+    }));
+    kutu.setAttribute('role', 'group');
+    kutu.setAttribute('aria-label', 'Tarihe göre süz');
+    return kutu;
+  }
+
   function anaSayfa(v) {
-    const olan = (...d) => v.maclar.filter((m) => d.includes(m.durum));
+    const olan = (...d) => v.maclar.filter((m) => d.includes(m.durum) && (!seciliGun || m.gun === seciliGun));
     const kart = (t) => {
       const a = oge('a', 'turnuva-kart', oge('b', '', t.ad), oge('span', '', `${t.tesisAd}, ${t.sehir}`), oge('span', '', t.tarih), oge('span', 'durum', t.durumAd));
       a.href = `?turnuva=${encodeURIComponent(t.id)}`;
@@ -47,10 +81,11 @@
     const parcalar = [
       maclar('Oynanan maçlar', olan('devam')),
       maclar('Bugünkü maçlar', olan('sirada', 'bekliyor')),
-      v.turnuvalar.length > 0 && bolum('Turnuvalar', oge('div', 'izgara', ...v.turnuvalar.map(kart))),
+      !seciliGun && v.turnuvalar.length > 0 && bolum('Turnuvalar', oge('div', 'izgara', ...v.turnuvalar.map(kart))),
       maclar('Sonuçlar', olan('bitti')),
     ].filter(Boolean);
-    return parcalar.length > 0 ? parcalar : [bos('Şu anda yayınlanan skor bulunmamaktadır.')];
+    if (v.maclar.length === 0 && !seciliGun) return parcalar.length > 0 ? parcalar : [bos('Şu anda yayınlanan skor bulunmamaktadır.')];
+    return [gunSuzgeci(v), ...(parcalar.length > 0 ? parcalar : [bos('Seçtiğiniz tarihte yayınlanan maç bulunmamaktadır.')])];
   }
 
   function tablo(g) {
@@ -79,7 +114,7 @@
       dugmeler,
       ...[...k.eleme].reverse().map((e) => maclar(e.ad, e.maclar, true)),
       k.gruplar.some((g) => g.tablo.some((x) => x.cikar)) && oge('p', 'not', 'Yeşil sıra numarası, elemelere kalan sıraları gösterir.'),
-      ...k.gruplar.map((g) => bolum(g.ad, tablo(g), oge('div', 'izgara', ...g.maclar.map((m) => macKarti(m, true))))),
+      ...k.gruplar.map((g) => bolum(g.ad, tablo(g), g.maclar.length > 0 && macListesi(g.maclar, true))),
     ].filter(Boolean);
   }
 
@@ -103,6 +138,7 @@
       }
       if (!y.ok) throw new Error(y.status);
       const v = await y.json();
+      veri = v;
       const { zaman, ...icerik } = v;
       const yeni = JSON.stringify(icerik);
       // Değişiklik yoksa sayfa yeniden çizilmez; okuma ve odak bozulmaz.
