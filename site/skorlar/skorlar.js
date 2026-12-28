@@ -3,6 +3,8 @@
   const API = location.hostname === 'localhost' ? 'http://localhost:8094' : 'https://federicosports-api.up.railway.app';
   const DURUM = { devam: 'Oynanıyor', bitti: 'Sona erdi', sirada: 'Oynanacak', bekliyor: 'Sonuç bekleniyor' };
   const turnuvaNo = new URLSearchParams(location.search).get('turnuva');
+  /** Sonuçlar sayfada bu kadar gün kalır. */
+  const YAYIN_GUN = 7;
   const YENILEME_MS = turnuvaNo ? 15000 : 8000;
   const bul = (id) => document.getElementById(id);
   const liste = bul('liste');
@@ -95,29 +97,29 @@
 
   const gunYaz = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
 
+  /** Tarih alanı listenin dışında durur; skorlar yenilenirken açık takvim kapanmaz. */
+  const tarih = bul('tarih');
+  const tarihYazi = bul('tarih-yazi');
+  const tumu = bul('tumu');
   function gunSec(gun) {
     seciliGun = gun;
     history.replaceState(null, '', gun ? `?gun=${gun}` : location.pathname);
-    ciz(veri);
-    liste.querySelector('.gunler [aria-pressed=true]')?.focus();
+    suzgecYaz();
+    if (veri) ciz(veri);
   }
-
-  /** Bugün ile maç bulunan günler; seçili gün, maçları listeden düşse de gösterilir. */
-  function gunSuzgeci(v) {
-    const [bugun, dun] = [gunYaz(v.zaman), gunYaz(v.zaman - 864e5)];
-    const adi = (g) => (g === bugun ? 'Bugün' : g === dun ? 'Dün' : new Date(`${g}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' }));
-    const gunler = [...new Set([bugun, ...v.maclar.map((m) => m.gun), ...(seciliGun ? [seciliGun] : [])])].sort().reverse();
-    const kutu = oge('div', 'kategoriler gunler', ...[null, ...gunler].map((g) => {
-      const b = oge('button', '', g ? adi(g) : 'Bütün günler');
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(g === seciliGun));
-      b.onclick = () => gunSec(g);
-      return b;
-    }));
-    kutu.setAttribute('role', 'group');
-    kutu.setAttribute('aria-label', 'Tarihe göre süz');
-    return kutu;
+  function suzgecYaz() {
+    const simdi = veri?.zaman ?? Date.now();
+    tarih.min = gunYaz(simdi - YAYIN_GUN * 864e5);
+    tarih.max = gunYaz(simdi);
+    if (tarih.value !== (seciliGun ?? '') && document.activeElement !== tarih) tarih.value = seciliGun ?? '';
+    tarihYazi.textContent = seciliGun ? new Date(`${seciliGun}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Tarih seçin';
+    tumu.hidden = !seciliGun;
   }
+  // Klavyeyle yazılırken oluşan yarım tarihler süzgeci değiştirmez.
+  tarih.onchange = () => { if (!tarih.value) gunSec(null); else if (tarih.validity.valid) gunSec(tarih.value); };
+  tarih.onclick = () => { try { tarih.showPicker(); } catch { /* Tarayıcı kendi takvimini açar. */ } };
+  tumu.onclick = () => { tarih.value = ''; gunSec(null); tarih.focus(); };
+  bul('suzgec').hidden = Boolean(turnuvaNo);
 
   function haber(x) {
     const zaman = oge('time', '', new Date(x.zaman).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }));
@@ -140,7 +142,7 @@
       maclar('Sonuçlar', olan('bitti')),
     ].filter(Boolean);
     const skorlar = v.maclar.length === 0 && !seciliGun ? [bos('Şu anda yayınlanan skor bulunmamaktadır.')]
-      : [gunSuzgeci(v), ...(parcalar.length > 0 ? parcalar : [bos('Seçtiğiniz tarihte yayınlanan maç bulunmamaktadır.')])];
+      : parcalar.length > 0 ? parcalar : [bos('Seçtiğiniz tarihte yayınlanan maç bulunmamaktadır.')];
     const haberler = v.haberler ?? [];
     const yan = oge('aside', '',
       bolum('Haberler', haberler.length > 0 ? oge('div', 'haberler', ...haberler.map(haber)) : bos('Yayınlanan haber bulunmamaktadır.')),
@@ -199,6 +201,7 @@
       if (!y.ok) throw new Error(y.status);
       const v = await y.json();
       veri = v;
+      suzgecYaz();
       const { zaman, ...icerik } = v;
       const yeni = JSON.stringify(icerik);
       // Değişiklik yoksa sayfa yeniden çizilmez; okuma ve odak bozulmaz.
@@ -216,5 +219,6 @@
   }
   document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(sayac) : yenile()));
   document.querySelector('.geri').hidden = !turnuvaNo;
+  suzgecYaz();
   void yenile();
 })();
