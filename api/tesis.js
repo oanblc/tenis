@@ -47,7 +47,7 @@ export async function tesisDizinleri({ tesisler, rezervasyonlar, kapatmalar }) {
 }
 
 /** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. gonderim: telefon bildirimleri. medya: maç anılarının dosyaları. sosyalKayitlari: diğer koleksiyonlar. */
-export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, medya, simdi = Date.now, ...sosyalKayitlari }) {
+export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, medya, haberler, simdi = Date.now, ...sosyalKayitlari }) {
   const bugun = () => trSimdi(simdi()).gun;
   const yayinda = (d) => d.dogrulama.durum === 'onayli';
   /** Yetkilinin ve antrenörlerin numaraları ile kayıt bilgileri oyuncuya gönderilmez. */
@@ -224,7 +224,7 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   };
 
   return {
-    canli: canliYayin({ depo, tesis, turnuvaMaclari: turnuva.maclari, simdi }),
+    canli: canliYayin({ depo, tesis, turnuvaMaclari: turnuva.maclari, haberler, simdi }),
     hatirlat: sosyal.hatirlat,
     bekle: sosyal.bekle,
     async islem(kisi, ad, args) {

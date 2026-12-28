@@ -110,7 +110,7 @@ adim('durum ve yetki');
     assert.equal((await islem(sahip, 'yonetim.onayla', id)).kod, 403);
     // Yayımlama, canlıdaki yönetici ayarına ve işlem kayıtlarına dokunmadan panelin koduyla yapılır.
     const kayitlar = db.collection('deneme_islemkaydi');
-    const panel = yonetim({ ...c, kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kayitlar, tesisIslem: tesisIslemleri({ ...c, ...sosyal, yoneticiler: [sahip.telefon] }).islem, oturumMs: 0 });
+    const panel = yonetim({ ...c, kisiler: db.collection('kisi'), oturumlar: db.collection('oturum'), kayitlar, haberler: db.collection('haber'), turnuvalar: db.collection('turnuva'), tesisIslem: tesisIslemleri({ ...c, ...sosyal, yoneticiler: [sahip.telefon] }).islem, oturumMs: 0 });
     const yonet = (ad, ...args) => panel.islem(sahip, ad, args);
     try {
       assert.ok((await yonet('ozet')).bekleyenler.some((t) => t.id === id));

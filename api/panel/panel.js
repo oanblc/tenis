@@ -112,7 +112,7 @@ function girisEkrani(mesaj = '') {
 }
 
 /* Çerçeve */
-const SAYFALAR = [['ozet', 'Genel bakış'], ['tesisler', 'Tesisler'], ['kullanicilar', 'Kullanıcılar'], ['sikayetler', 'Şikâyetler'], ['rezervasyonlar', 'Rezervasyonlar'], ['raporlar', 'Raporlar'], ['kayitlar', 'İşlem kayıtları']];
+const SAYFALAR = [['ozet', 'Genel bakış'], ['tesisler', 'Tesisler'], ['kullanicilar', 'Kullanıcılar'], ['sikayetler', 'Şikâyetler'], ['rezervasyonlar', 'Rezervasyonlar'], ['raporlar', 'Raporlar'], ['haberler', 'Haberler'], ['kayitlar', 'İşlem kayıtları']];
 let ana, menu, rozetler;
 function cerceve(ad) {
   rozetler = { tesisler: h('span', { class: 'rozet', hidden: true }), sikayetler: h('span', { class: 'rozet', hidden: true }) };
@@ -214,6 +214,29 @@ function pencere({ ad, metin, alan, enAz = 5, dugme, tehlike, yap }) {
   h('div', { class: 'dugmeler' }, h('button', { class: 'dugme ikincil', type: 'button', onclick: () => d.close() }, 'Vazgeç'), h('button', { class: `dugme asil ${tehlike ? 'tehlike' : ''}` }, dugme))));
   document.body.append(d);
   d.showModal();
+}
+
+function haberPenceresi(x, turnuvalar) {
+  const hata = h('p', { class: 'hata', role: 'alert' });
+  const ad = h('input', { maxlength: 80, value: x?.baslik });
+  const yazi = h('textarea', { maxlength: 600 }, x?.metin);
+  const turnuva = h('select', {}, h('option', { value: '' }, 'Yok'), turnuvalar.map((t) => h('option', { value: t.id, selected: t.id === x?.turnuvaId }, t.ad)));
+  const kaydet = (yayinda) => (e) => calistir(e.currentTarget, hata, async () => {
+    if (ad.value.trim().length < 3) throw new Error('Başlık en az 3 karakter olmalıdır.');
+    if (yazi.value.trim().length < 10) throw new Error('Haber metni en az 10 karakter olmalıdır.');
+    await islem('haberKaydet', x?.id ?? null, { baslik: ad.value, metin: yazi.value, turnuvaId: turnuva.value || null, yayinda });
+    bildir(yayinda ? 'Haber yayımlandı.' : x?.yayinda ? 'Haber yayından kaldırıldı.' : 'Taslak kaydedildi.');
+    d.close();
+    git();
+  });
+  const d = h('dialog', { onclose: () => d.remove() }, h('form', { onsubmit: (e) => e.preventDefault() }, h('h2', {}, x ? 'Haberi düzenle' : 'Haber ekle'),
+    h('label', { class: 'alan' }, 'Başlık', ad), h('label', { class: 'alan' }, 'Metin (en fazla 600 karakter)', yazi), h('label', { class: 'alan' }, 'İlgili turnuva', turnuva), hata,
+    h('div', { class: 'dugmeler' }, h('button', { class: 'dugme ikincil', type: 'button', onclick: () => d.close() }, 'Vazgeç'),
+      h('button', { class: `dugme ${x?.yayinda ? 'tehlike' : 'ikincil'}`, type: 'button', onclick: kaydet(false) }, x?.yayinda ? 'Yayından kaldır' : 'Taslak kaydet'),
+      h('button', { class: 'dugme', type: 'button', onclick: kaydet(true) }, x?.yayinda ? 'Değişiklikleri kaydet' : 'Yayımla'))));
+  document.body.append(d);
+  d.showModal();
+  ad.focus();
 }
 
 /* Ekranlar */
@@ -331,6 +354,22 @@ const EKRANLAR = {
     govde.className = 'yigin';
     await getir();
     return [baslik('Raporlar', indir), h('div', { class: 'suzgec' }, h('label', { class: 'alan' }, 'Başlangıç', bas), h('label', { class: 'alan' }, 'Bitiş', bit), hazir), govde];
+  },
+
+  async haberler() {
+    const v = await islem('haberler');
+    const adi = (id) => v.turnuvalar.find((t) => t.id === id)?.ad;
+    const duzenle = (x) => haberPenceresi(x, v.turnuvalar);
+    return [
+      baslik('Haberler', h('button', { class: 'dugme', onclick: () => duzenle(null) }, 'Haber ekle')),
+      h('p', { class: 'bos' }, `Yayındaki son ${v.enCok} haber, web sitesindeki canlı skorlar sayfasında gösterilir.`),
+      kart(null, tablo([
+        ['Haber', (x) => [x.baslik, h('small', { class: 'kisalt' }, x.metin)]], ['Turnuva', (x) => adi(x.turnuvaId) ?? 'Yok', 'gizli-dar'], ['Tarih', (x) => tarih(x.zaman), 'gizli-dar'],
+        ['Durum', (x) => etiket(x.yayinda ? ['Yayında', 'iyi'] : ['Taslak', 'bilgi'])],
+        ['İşlem', (x) => h('div', { class: 'dugmeler' }, h('button', { class: 'dugme ikincil', onclick: () => duzenle(x), 'aria-label': `${x.baslik} haberini düzenle` }, 'Düzenle'),
+          h('button', { class: 'dugme tehlike', 'aria-label': `${x.baslik} haberini sil`, onclick: () => pencere({ ad: 'Haberi sil', metin: `"${x.baslik}" kalıcı olarak silinir ve geri alınamaz.`, dugme: 'Sil', tehlike: true, yap: async () => { await islem('haberSil', x.id); return 'Haber silindi.'; } }) }, 'Sil')), 'sag'],
+      ], v.haberler, 'Henüz haber eklenmemiştir.')),
+    ];
   },
 
   async kayitlar() {

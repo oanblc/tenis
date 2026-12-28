@@ -32,14 +32,15 @@ const sosyal = {
   paketler: db.collection('paket'), turnuvalar: db.collection('turnuva'), turnuvaKayitlari: db.collection('turnuvakayit'), turnuvaMaclari: db.collection('tmac'), anilar: db.collection('ani'),
 };
 await kayitDizinleri(sosyal);
+const haberler = db.collection('haber');
 const gonderim = telefonBildirimi({ ...sosyal, oturumlar: hesaplar.oturumlar, tesisler: kayitlar.tesisler });
 // Yöneticinin panele girebilmesi için numarasına kod gönderilebilmelidir.
 const numaralar = [...new Set([...ayar.numaralar, ...ayar.yoneticiler])];
-const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, medya: m, yoneticiler: ayar.yoneticiler, numaralar, gonder });
+const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, medya: m, haberler, yoneticiler: ayar.yoneticiler, numaralar, gonder });
 const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar, yoneticiler: ayar.yoneticiler, gonder });
 const islemKayitlari = db.collection('islemkaydi');
 await yonetimDizinleri({ kayitlar: islemKayitlari });
-const y = yonetim({ ...hesaplar, ...kayitlar, kayitlar: islemKayitlari, tesisIslem: t.islem, oturumMs: OTURUM_MS });
+const y = yonetim({ ...hesaplar, ...kayitlar, kayitlar: islemKayitlari, haberler, turnuvalar: sosyal.turnuvalar, tesisIslem: t.islem, oturumMs: OTURUM_MS });
 const panel = yonetimSunucusu({ kimlik: k, yonetim: y, dosyalar: await panelDosyalari(), oturumSn: YONETIM_MS / 1000 });
 
 const tamam = (is) => is.then(() => true, (e) => (console.error(`Denetim: ${e.message}`), false));

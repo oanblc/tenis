@@ -16,11 +16,11 @@ async function kur(t) {
   const simdi = () => saat.an;
   const giden = [], yoneticiler = [YONETICI];
   const kisiler = sahteKoleksiyon([[SAHIP, 'Selin Ak'], [OYUNCU, 'İrem Işık'], [YONETICI, 'Ece Su']].map(([telefon, ad]) => ({ _id: `k-${telefon.at(-1)}`, telefon, ad, kayit: new Date(saat.an) })), ['_id', 'telefon']);
-  const oturumlar = sahteKoleksiyon(), kodlar = sahteKoleksiyon(), kayitlar = sahteKoleksiyon();
+  const oturumlar = sahteKoleksiyon(), kodlar = sahteKoleksiyon(), kayitlar = sahteKoleksiyon(), haberler = sahteKoleksiyon();
   const kay = { tesisler: sahteKoleksiyon([], ['_id', 'yetkili.telefon']), rezervasyonlar: sahteKoleksiyon(), kapatmalar: sahteKoleksiyon(), kilitler: sahteKoleksiyon(), ...sahteSosyal() };
-  const tes = tesisIslemleri({ ...kay, yoneticiler, simdi });
+  const tes = tesisIslemleri({ ...kay, haberler, yoneticiler, simdi });
   const k = kimlik({ kisiler, oturumlar, kodlar, tesisler: tes, gizli: 'g', numaralar: [YONETICI, OYUNCU], yoneticiler, simdi, uret: () => '482913', gonder: async (no) => void giden.push(no) });
-  const y = yonetim({ kisiler, oturumlar, ...kay, kayitlar, tesisIslem: tes.islem, oturumMs: 90 * 864e5, simdi });
+  const y = yonetim({ kisiler, oturumlar, ...kay, kayitlar, haberler, tesisIslem: tes.islem, oturumMs: 90 * 864e5, simdi });
   const sunucu = uygulama({ kimlik: k, tesisler: tes, medya: {}, durum: async () => ({}), anahtar: 'x', yonetim: yonetimSunucusu({ kimlik: k, yonetim: y, dosyalar: await panelDosyalari(), oturumSn: YONETIM_MS / 1000 }) });
   await new Promise((r) => sunucu.listen(0, '127.0.0.1', r));
   t.after(() => sunucu.close());
@@ -136,6 +136,33 @@ test('rezervasyonlar süzülür ve dönem sınırı denetlenir', async (t) => {
   assert.equal((await islem('rezervasyonlar', { bas: '2026-12-29', bit: '2026-12-28' }, 1)).kod, 400);
   assert.equal((await islem('rapor', '2024-01-01', '2026-01-01')).kod, 400);
   assert.equal((await islem('rezervasyonlar', { tesisId: { $ne: 1 } }, 1)).kod, 400);
+});
+
+test('haber yalnızca yayımlanınca skor sayfasında görünür', async (t) => {
+  const { islem, giris, tes, saat, kay, kayitlar } = await kur(t);
+  const H = { baslik: ' Kış Kupası ', metin: 'Başvurular 5 Ocak tarihinde açılacaktır.', turnuvaId: null, yayinda: false };
+  const acik = async () => { saat.an += 5_000; return (await tes.canli.liste()).haberler; };
+  assert.equal((await islem('haberKaydet', null, H)).kod, 401, 'oturumsuz');
+  await giris();
+  await islem('haberKaydet', null, H);
+  assert.deepEqual(await acik(), []);
+  const { id } = (await islem('haberler')).haberler[0];
+  saat.an += 36e5;
+  const an = saat.an;
+  await islem('haberKaydet', id, { ...H, yayinda: true });
+  assert.deepEqual(await acik(), [{ id, baslik: 'Kış Kupası', metin: H.metin, zaman: an }]);
+  await islem('haberKaydet', id, { ...H, baslik: 'Bahar Kupası', yayinda: true });
+  assert.deepEqual((await acik()).map((x) => [x.baslik, x.zaman]), [['Bahar Kupası', an]], 'düzeltme tarihi değiştirmez');
+  for (const x of [{ ...H, baslik: 'a' }, { ...H, metin: 'x'.repeat(601) }, { ...H, turnuvaId: 's-yok' }, { ...H, yayinda: 1 }, null]) assert.equal((await islem('haberKaydet', null, x)).kod, 400);
+  assert.equal((await islem('haberSil', { $ne: 1 })).kod, 400);
+  await kay.turnuvalar.insertOne({ _id: 's-1', ad: 'Gizli', bas: '2026-12-28', bit: '2026-12-30', webde: false });
+  await islem('haberKaydet', id, { ...H, turnuvaId: 's-1', yayinda: true });
+  assert.equal((await acik())[0].turnuva, undefined, 'yayında olmayan turnuvaya bağlantı verilmez');
+  await islem('haberKaydet', id, H);
+  assert.deepEqual(await acik(), []);
+  await islem('haberSil', id);
+  assert.deepEqual((await islem('haberler')).haberler, []);
+  assert.deepEqual(kayitlar.kayitlar.map((k) => k.islem).filter((x) => x.startsWith('Haber')), ['Haber taslağı oluşturuldu', 'Haber yayımlandı', 'Haber güncellendi', 'Haber güncellendi', 'Haber yayından kaldırıldı', 'Haber silindi']);
 });
 
 test('rapor durumları, saatleri ve doluluğu doğru toplar', () => {

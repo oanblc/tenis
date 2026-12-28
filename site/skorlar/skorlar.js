@@ -119,6 +119,14 @@
     return kutu;
   }
 
+  function haber(x) {
+    const zaman = oge('time', '', new Date(x.zaman).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }));
+    zaman.dateTime = gunYaz(x.zaman);
+    const git = x.turnuva && oge('a', '', `${x.turnuva.ad} sayfasını açın`);
+    if (git) git.href = `?turnuva=${encodeURIComponent(x.turnuva.id)}`;
+    return oge('article', '', zaman, oge('h3', '', x.baslik), oge('p', '', x.metin), git);
+  }
+
   function anaSayfa(v) {
     const olan = (...d) => v.maclar.filter((m) => d.includes(m.durum) && (!seciliGun || m.gun === seciliGun));
     const kart = (t) => {
@@ -129,11 +137,15 @@
     const parcalar = [
       maclar('Oynanan maçlar', olan('devam')),
       maclar('Bugünkü maçlar', olan('sirada', 'bekliyor')),
-      !seciliGun && v.turnuvalar.length > 0 && bolum('Turnuvalar', oge('div', 'izgara', ...v.turnuvalar.map(kart))),
       maclar('Sonuçlar', olan('bitti')),
     ].filter(Boolean);
-    if (v.maclar.length === 0 && !seciliGun) return parcalar.length > 0 ? parcalar : [bos('Şu anda yayınlanan skor bulunmamaktadır.')];
-    return [gunSuzgeci(v), ...(parcalar.length > 0 ? parcalar : [bos('Seçtiğiniz tarihte yayınlanan maç bulunmamaktadır.')])];
+    const skorlar = v.maclar.length === 0 && !seciliGun ? [bos('Şu anda yayınlanan skor bulunmamaktadır.')]
+      : [gunSuzgeci(v), ...(parcalar.length > 0 ? parcalar : [bos('Seçtiğiniz tarihte yayınlanan maç bulunmamaktadır.')])];
+    const haberler = v.haberler ?? [];
+    const yan = oge('aside', '',
+      bolum('Haberler', haberler.length > 0 ? oge('div', 'haberler', ...haberler.map(haber)) : bos('Yayınlanan haber bulunmamaktadır.')),
+      v.turnuvalar.length > 0 && bolum('Turnuvalar', oge('div', 'izgara', ...v.turnuvalar.map(kart))));
+    return [oge('div', 'sutunlar', oge('div', '', ...skorlar), yan)];
   }
 
   function tablo(g) {

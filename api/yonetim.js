@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { biri, gun, kimlikNo, kismi, metin, sayi } from './girdi.js';
+import { haberIslemleri } from './haber.js';
 import { Hata } from './hata.js';
 import { bitisi, durumu, gunListesi, suresi, trSimdi } from './ortak.js';
 
@@ -57,7 +58,7 @@ export function raporla({ rezervasyonlar, tesisler, bas, bit, ms }) {
 export const yonetimDizinleri = ({ kayitlar }) => kayitlar.createIndex({ zaman: -1 });
 
 /** Platform yönetiminin web paneli. Oturumun yöneticiye ait olduğu çağrılmadan önce denetlenir. */
-export function yonetim({ kisiler, oturumlar, tesisler, rezervasyonlar, kayitlar, tesisIslem, oturumMs, simdi = Date.now }) {
+export function yonetim({ kisiler, oturumlar, tesisler, rezervasyonlar, kayitlar, haberler, turnuvalar, tesisIslem, oturumMs, simdi = Date.now }) {
   const bugun = () => trSimdi(simdi()).gun;
   const kaydet = (kisi, islem, hedef = '', ayrinti = '') => kayitlar.insertOne({ _id: randomUUID(), zaman: new Date(simdi()), yonetici: kisi.ad, islem, hedef, ayrinti });
   const tesisOku = async (id) => {
@@ -80,6 +81,7 @@ export function yonetim({ kisiler, oturumlar, tesisler, rezervasyonlar, kayitlar
   };
 
   const islemler = {
+    ...haberIslemleri({ haberler, turnuvalar, kaydet, simdi }),
     async ozet() {
       const g = bugun();
       const bas = gunEkle(g, -29);

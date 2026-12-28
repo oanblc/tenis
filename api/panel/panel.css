@@ -106,3 +106,5 @@ dialog p{color:var(--soluk)}
 .eksen{position:absolute;font-size:12px;color:var(--soluk);line-height:18px;white-space:nowrap}
 .eksen.orta{transform:translateX(-50%)}
 .yigin{display:grid;gap:16px}
+.kisalt{max-width:52ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td .dugmeler{flex-wrap:nowrap}
