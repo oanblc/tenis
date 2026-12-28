@@ -28,7 +28,8 @@ export default function MacaKatil() {
   const katil = (k: string) =>
     calistir(async () => {
       const id = await macServisi.katil({ telefon: kullanici.telefon, ad: kullanici.ad }, k).catch((e) => {
-        if (kullanici.sunucu || !(e instanceof RezervasyonHatasi && e.tur === 'gecersiz')) throw e;
+        if (!(e instanceof RezervasyonHatasi && e.tur === 'gecersiz')) throw e;
+        if (kullanici.sunucu) throw __DEV__ ? new RezervasyonHatasi('gecersiz', 'Bu koda ait bir maç bulunamadı. Maçı başlatan telefonda örnek hesap kullanılıyorsa o maça başka bir telefondan katılamazsınız.') : e;
         return null;
       });
       // Örnek hesap yalnızca bu telefondaki maçları bulur; kod, girişten sonra yeniden açılmak üzere saklanır.

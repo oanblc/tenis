@@ -104,7 +104,7 @@ export default function Kod() {
         style={s.tekrar}>
         <Text style={[s.tekrarYazi, kalan > 0 && { color: renk.soluk }]}>{kalan > 0 ? `Yeni kod talebi için ${kalan} saniye` : 'Yeni kod talep et'}</Text>
       </Pressable>
-      {!smsGitti && <GelistirmeNotu metin={`Geliştirme sürümü: Bu numaraya SMS gönderilmez, kod ${DENEME_KODU}`} />}
+      {!smsGitti && <GelistirmeNotu metin={`Geliştirme sürümü: Bu numara SMS ile girişe açık değildir. ${DENEME_KODU} koduyla örnek hesap açılır; maçlarınız başka telefonlarda görünmez.`} />}
     </Adim>
   );
 }

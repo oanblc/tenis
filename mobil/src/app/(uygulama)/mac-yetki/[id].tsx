@@ -4,9 +4,11 @@ import { useEffect } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 
 import { geriGit } from '@/tasarim/geri';
+import { useGiriseYonlendir } from '@/giris/OrnekHesap';
 import { useOturum } from '@/giris/oturum';
 import { macDurumu, sonucDurumu } from '@/mac/kurallar';
 import { useIslem } from '@/rezervasyon/islem';
+import { sunucuda } from '@/sunucu/kimlik';
 import { Bolum, SecimListesi } from '@/tasarim/form';
 import { renk, yazi } from '@/tasarim/tema';
 import { Vurgu } from '@/tasarim/Vurgu';
@@ -29,6 +31,8 @@ export default function MacYetkisi() {
   const { kullanici } = useOturum();
   const telefon = kullanici?.telefon ?? '';
   const simdi = useSimdi();
+  const yonlendir = useGiriseYonlendir();
+  const yerel = !sunucuda(id);
   const { veri, hata: yuklenemedi, yenile, tazele } = useVeri(`mac:${telefon}:${id}`, () => macServisi.mac(telefon, id));
   const { hata, calistir } = useIslem();
   useEffect(() => {
@@ -47,6 +51,9 @@ export default function MacYetkisi() {
         <Durum baslik="İşlem yapılamaz" metin="Bu maç için paylaşım, yetki ve rakip bilgisi artık değiştirilemez." />
       ) : (
         <>
+          {yerel && <Vurgu simge="uyari" baslik="Bu maça başka telefondan katılınamaz" metin={`Maç örnek hesapla başlatıldığı için yalnızca bu telefondadır. ${kullanici?.sunucu ? 'Hesabınız sunucuya bağlıdır; bu maçı bitirip yeni bir maç başlatınız.' : 'SMS ile girişe açık bir numarayla giriş yaparak yeni bir maç başlatınız.'}`}>
+            {!kullanici?.sunucu && <Ikincil ad="Numaramla giriş yap" bas={() => yonlendir('Oturumunuz kapatılacaktır. SMS ile gelen kodla giriş yaptıktan sonra yeni bir maç başlatabilirsiniz.')} />}
+          </Vurgu>}
           <Bolum ad="Maç kodu" not="Katılmak için uygulamada Rezervasyon sekmesinin Maçlar bölümü açılır.">
             <View style={s.kart}>
               <QrKod ad="Maça katılım QR kodu" boy={156} metin={qrAdresi(Linking.createURL(KATILMA_YOLU, { queryParams: { kod: y.kod } }))} />
@@ -55,7 +62,7 @@ export default function MacYetkisi() {
                 <Text selectable accessibilityLabel={`Maç kodu ${[...y.kod].join(' ')}`} style={s.kod} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{y.kod.slice(0, 3)} {y.kod.slice(3)}</Text>
               </View>
             </View>
-            <Ikincil ad="Kodu paylaş" bas={() => void Share.share({ message: `${kullanici?.ad} sizi tenis maçının canlı skoruna davet etmektedir. Uygulamada Rezervasyon sekmesindeki Maçlar bölümüne girerek ${y.kod} koduyla katılabilirsiniz.` }).catch(() => {})} />
+            {!yerel && <Ikincil ad="Kodu paylaş" bas={() => void Share.share({ message: `${kullanici?.ad} sizi tenis maçının canlı skoruna davet etmektedir. Uygulamada Rezervasyon sekmesindeki Maçlar bölümüne girerek ${y.kod} koduyla katılabilirsiniz.` }).catch(() => {})} />}
           </Bolum>
           {veri?.yayin && <View style={{ marginBottom: 24 }}><YayinTercihi m={veri} telefon={telefon} tazele={tazele} /></View>}
           {y.katilanlar.length === 0 && <Vurgu simge="kisiler" zemin={renk.kart} baslik="Henüz katılan bulunmuyor" metin={`Kişiler maç koduyla katıldığında ${veri?.sirali ? '' : 'rakibinizi belirtebilir ve '}skor girme yetkisi verebilirsiniz.`} />}
