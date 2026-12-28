@@ -54,7 +54,7 @@ export function dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ek
       async yaz(p) {
         const eski = await paketler.oku(p.id);
         await paketler.yaz(p);
-        if (p.kayit === 'iptal' && eski?.kayit !== 'iptal') await smsGonder(p.telefon, paketIptalMetni(p));
+        if (p.kayit === 'iptal' && eski?.kayit !== 'iptal') await smsGonder(p.tesisId, p.telefon, paketIptalMetni(p));
       },
     },
     ayniHoca: async (tesisId, antrenorId) => hocaliklar(await hocaTelefonu(tesisId, antrenorId)),

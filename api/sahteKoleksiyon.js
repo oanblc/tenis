@@ -39,11 +39,12 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
     },
     replaceOne: async (f, yeni, { upsert } = {}) => { const k = bul(f)[0]; if (!k && upsert) return ekle({ ...f, ...yeni }); if (k) { for (const a of Object.keys(k)) if (a !== '_id') delete k[a]; Object.assign(k, kopya(yeni)); } },
     updateMany: async (f, islem) => bul(f).forEach((k) => isle(k, islem)),
-    findOneAndUpdate: async (f, islem) => {
+    findOneAndUpdate: async (f, islem, { upsert, returnDocument } = {}) => {
+      if (upsert && !bul(f)[0]) ekle({ ...f });
       const k = bul(f)[0];
       const once = kopya(k);
       if (k) isle(k, islem);
-      return once;
+      return returnDocument === 'after' ? kopya(k) : once;
     },
     findOneAndDelete: async (f) => { const k = bul(f)[0]; sil(k); return k ?? null; },
     deleteOne: async (f) => void sil(bul(f)[0]),

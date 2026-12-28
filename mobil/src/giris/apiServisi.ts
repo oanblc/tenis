@@ -35,7 +35,7 @@ export function apiServisi({ kasa, roller = async () => ({}), yedek, adres = API
   return {
     async kodGonder(telefon) {
       const { durum, veri } = await iste('POST', '/kod/gonder', { govde: { telefon } });
-      if (durum === 429) throw new GirisHatasi('bekle', 'Bu numara için günlük doğrulama kodu sınırına ulaşılmıştır. Lütfen daha sonra tekrar deneyiniz.');
+      if (durum === 429) throw new GirisHatasi('bekle', 'Doğrulama kodu gönderme sınırına ulaşılmıştır. Lütfen daha sonra tekrar deneyiniz.');
       if (durum !== 200) throw baglanti('Doğrulama kodu gönderilememiştir. Lütfen kısa bir süre sonra tekrar deneyiniz.');
       if (veri.gercek) {
         sunucuda.add(telefon);

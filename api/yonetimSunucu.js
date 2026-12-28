@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 
 import { Hata } from './hata.js';
+import { istemciAdresi } from './smsSinir.js';
 
 const TURLER = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', ttf: 'font/ttf' };
 const BASLIKLAR = {
@@ -21,7 +22,7 @@ export async function panelDosyalari(klasor = new URL('./panel/', import.meta.ur
 /** /yonetim altındaki panel dosyaları ve uçları. [kod, veri, ek başlıklar] döner; veri Buffer ise dosyadır. */
 export function yonetimSunucusu({ kimlik, yonetim, dosyalar, oturumSn }) {
   const uclar = {
-    'POST kod': async (_, v) => [200, await kimlik.yonetimKodu(v.telefon)],
+    'POST kod': async (_, v, istek) => [200, await kimlik.yonetimKodu(v.telefon, istemciAdresi(istek))],
     async 'POST giris'(_, v) {
       const y = await kimlik.yonetimGirisi(v.telefon, v.kod);
       if (y.sonuc !== 'tamam') return [200, { sonuc: y.sonuc }];
@@ -44,7 +45,7 @@ export function yonetimSunucusu({ kimlik, yonetim, dosyalar, oturumSn }) {
       if (!Object.hasOwn(uclar, uc)) throw new Hata(404, 'yok');
       // Başka bir siteden gönderilen istek, çerez taşısa bile işlenmez.
       if (istek.method === 'POST' && (istek.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw new Hata(403, 'yetkisiz');
-      return uclar[uc](cerezOku(istek), istek.method === 'POST' ? await govde(istek) : null);
+      return uclar[uc](cerezOku(istek), istek.method === 'POST' ? await govde(istek) : null, istek);
     }
     if (istek.method !== 'GET' || yol.length > 1) throw new Hata(404, 'yok');
     // Sayfadaki göreli adresler çalışsın diye adres eğik çizgiyle biter.

@@ -47,7 +47,7 @@ export async function tesisDizinleri({ tesisler, rezervasyonlar, kapatmalar }) {
 }
 
 /** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. gonderim: telefon bildirimleri. medya: maç anılarının dosyaları. sosyalKayitlari: diğer koleksiyonlar. */
-export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, medya, haberler, simdi = Date.now, ...sosyalKayitlari }) {
+export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], herkese = false, sinirlar, gonder, gonderim, medya, haberler, simdi = Date.now, ...sosyalKayitlari }) {
   const bugun = () => trSimdi(simdi()).gun;
   const yayinda = (d) => d.dogrulama.durum === 'onayli';
   /** Yetkilinin ve antrenörlerin numaraları ile kayıt bilgileri oyuncuya gönderilmez. */
@@ -59,14 +59,22 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   const rezler = depo.koleksiyon('rez2');
   const gunKapatmalari = async (tesisId, g) => (await kapatmalar.find({ tesisId, gun: g }).toArray()).map(yukle).filter((k) => !k.acildi);
   const doluSaatler = (id, g) => cekirdek.doluSaatler(id, g);
-  /** Telefon bildirimi alan oyuncuya aynı bilgi SMS ile yinelenmez. */
-  const smsGonder = async (telefon, mesaj) => {
-    if (gonder && numaralar.includes(telefon) && !(await gonderim?.ulasir(telefon))) void gonder(telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
+  /** Telefon bildirimi alan oyuncuya aynı bilgi SMS ile yinelenmez. Onaylanmamış tesis, yazdığı numaralara SMS gönderemez. */
+  const smsGonder = async (tesisId, telefon, mesaj) => {
+    if (!gonder || !(herkese || numaralar.includes(telefon))) return;
+    try {
+      if (await gonderim?.ulasir(telefon)) return;
+      const d = await tesisler.findOne({ _id: tesisId });
+      if (d && yayinda(d) && (!sinirlar || (await sinirlar.bilgi(telefon)))) void gonder(telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
+    } catch (e) {
+      // İşlem kaydedilmiştir; SMS'in gönderilememesi onu geri çevirmez.
+      console.error(`SMS gönderilemedi: ${e.message}`);
+    }
   };
   const rezYaz = async (yeni, eski) => {
     await rezler.yaz(yeni);
     const mesaj = degisiklikMetni(eski, yeni);
-    if (mesaj) await smsGonder(yeni.telefon, mesaj);
+    if (mesaj) await smsGonder(yeni.tesisId, yeni.telefon, mesaj);
   };
   const turnuva = turnuvalar({ depo, simdi, sirayla, tesis, doluSaatler, yetkilisi: (...a) => yetkilisi(...a) });
   const cekirdek = rezervasyonCekirdegi({

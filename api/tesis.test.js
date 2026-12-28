@@ -82,6 +82,15 @@ test('tesis işlemlerini yalnızca o tesisin yetkilisi yapar', async () => {
   }
 });
 
+test('onaylanmamış tesis yazdığı numaraya SMS gönderemez', async () => {
+  for (const yayin of [false, true]) {
+    const { t, id, giden, secim } = await kur({ yayin });
+    const r = await t.islem(SAHIP, 'panel.kaydet', [{ telefon: OYUNCU.telefon, ad: 'Ada Er' }, secim(15)]);
+    await t.islem(SAHIP, 'panel.iptal', [id, r.id]);
+    assert.equal(giden.length, yayin ? 1 : 0);
+  }
+});
+
 test('tesisin iptali ve kort kapatması oyuncuya SMS ile bildirilir', async () => {
   const { t, id, giden, secim } = await kur();
   const [a, b] = [await t.islem(OYUNCU, 'rezervasyon.olustur', [secim(10)]), await t.islem(OYUNCU, 'rezervasyon.olustur', [secim(13)])];

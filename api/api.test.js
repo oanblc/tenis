@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { ayarOku } from './ayar.js';
 import { depo as s3Depo } from './depo.js';
 import { GUNLUK_SINIR, kimlik } from './kimlik.js';
+import { BAGLANTI_SINIRI, BILGI_SINIRI, baglantiAnahtari, smsSinirlari } from './smsSinir.js';
 import { EN_COK, medya } from './medya.js';
 import { sahteKoleksiyon } from './sahteKoleksiyon.js';
 import { uygulama } from './uygulama.js';
@@ -22,11 +23,11 @@ function sahteDepo() {
 const sahteDb = (k = {}) => ({ listCollections: () => ({ toArray: async () => Object.keys(k).map((name) => ({ name })) }), collection: (ad) => (k[ad] ??= sahteKoleksiyon()), k });
 
 const NO = '5000000001';
-function kimlikKur({ gonder } = {}) {
+function kimlikKur({ gonder, gunluk, ...ek } = {}) {
   const saat = { an: Date.parse('2026-12-28T10:00:00Z') };
   const giden = [];
   const kisiler = sahteKoleksiyon([], ['_id', 'telefon']), oturumlar = sahteKoleksiyon(), kodlar = sahteKoleksiyon();
-  const k = kimlik({ kisiler, oturumlar, kodlar, gizli: 'g', numaralar: [NO], simdi: () => saat.an, uret: () => '482913', gonder: gonder === undefined ? async (t, m) => void giden.push([t, m]) : gonder });
+  const k = kimlik({ kisiler, oturumlar, kodlar, gizli: 'g', numaralar: [NO], ...ek, sinirlar: gunluk && smsSinirlari({ sayaclar: sahteKoleksiyon(), gizli: 'g', gunluk, simdi: () => saat.an, yaz: () => {} }), simdi: () => saat.an, uret: () => '482913', gonder: gonder === undefined ? async (t, m) => void giden.push([t, m]) : gonder });
   return { k, saat, giden, kisiler, oturumlar, kodlar };
 }
 const anahtar = 'a'.repeat(40);
@@ -100,6 +101,14 @@ test('yükleme bağlantısı tür ve boyutu imzalar', async () => {
   assert.match(imzali, /content-length/);
   assert.match(imzali, /content-type/);
 });
+test('SMS yalnızca açıkça istendiğinde herkese açılır', () => {
+  const env = { API_ANAHTARI: anahtar, MONGO_URL: 'm', ...Object.fromEntries(['MEDYA', 'YEDEK'].flatMap((o) => ['BUCKET', 'ENDPOINT', 'ACCESS_KEY_ID', 'SECRET_ACCESS_KEY'].map((x) => [`${o}_${x}`, 'x']))) };
+  const oku = (ek) => { const { herkese, gunlukSms } = ayarOku({ ...env, ...ek }); return [herkese, gunlukSms]; };
+  assert.deepEqual(oku({}), [false, 300]);
+  assert.deepEqual(oku({ SMS_HERKESE: 'hayır' }), [false, 300]);
+  assert.deepEqual(oku({ SMS_HERKESE: ' Evet ', SMS_GUNLUK_SINIR: '50' }), [true, 50]);
+  assert.throws(() => oku({ SMS_GUNLUK_SINIR: 'çok' }), /SMS_GUNLUK_SINIR/);
+});
 test('eksik değişkenle açılmaz', () => assert.throws(() => ayarOku({}), /API_ANAHTARI/));
 
 test('kod yalnızca listedeki numaraya gider, kod ve oturum açık yazılmaz', async () => {
@@ -125,6 +134,39 @@ test('art arda ve aynı anda istenen kodda tek SMS çıkar, günlük sınır kor
   assert.equal(giden.length, GUNLUK_SINIR);
   saat.an += 25 * 3_600_000;
   assert.equal((await k.kodGonder(NO)).tekrarSaniye, 60);
+});
+test('herkese açıkken bağlantı ve toplam SMS sınırı korunur', async () => {
+  const no = (i) => String(5100000000 + i);
+  const { k, giden, saat } = kimlikKur({ herkese: true, yoneticiler: [NO], gunluk: 25 });
+  const [[pencere, sinir]] = BAGLANTI_SINIRI;
+  for (let i = 0; i < sinir; i++) assert.equal((await k.kodGonder(no(i), '1.1.1.1')).gercek, true);
+  await assert.rejects(k.kodGonder(no(50), '1.1.1.1'), { durum: 429 });
+  await assert.rejects(k.yonetimKodu(no(50), '1.1.1.1'), { durum: 429 });
+  assert.equal(giden.length, sinir);
+  await k.kodGonder(no(50), '2.2.2.2');
+  saat.an += pencere;
+  for (let i = 60; i < 64; i++) await k.kodGonder(no(i), '1.1.1.1');
+  await assert.rejects(k.kodGonder(no(70), '3.3.3.3'), { durum: 429 }, 'günlük toplam');
+  assert.equal(giden.length, 25);
+  await k.yonetimKodu(NO, '3.3.3.3');
+  assert.equal(giden.length, 26, 'yönetici tavan dolsa da girebilir');
+  saat.an += 864e5;
+  assert.equal((await k.kodGonder(no(70), '3.3.3.3')).gercek, true);
+});
+test('liste açıkken listede olmayan numaraya SMS gitmez', async () => {
+  const { k, giden } = kimlikKur({ gunluk: 5 });
+  assert.deepEqual(await k.kodGonder('5100000001', '1.1.1.1'), { gercek: false });
+  assert.equal(giden.length, 0);
+});
+test('bilgi SMS sınırı ve IPv6 bölümü', async () => {
+  const s = smsSinirlari({ sayaclar: sahteKoleksiyon(), gizli: 'g', gunluk: BILGI_SINIRI + 1, simdi: () => 0, yaz: () => {} });
+  for (let i = 0; i < BILGI_SINIRI; i++) assert.equal(await s.bilgi(NO), true);
+  assert.equal(await s.bilgi(NO), false);
+  assert.equal(await s.bilgi('5100000001'), true);
+  assert.equal(await s.bilgi('5100000002'), false, 'toplam');
+  assert.equal(baglantiAnahtari('2a02:e0:0:1::5'), baglantiAnahtari('2a02:00e0::1:9:8:7:6'));
+  assert.notEqual(baglantiAnahtari('2a02:e0:0:1::5'), baglantiAnahtari('2a02:e0:0:2::5'));
+  assert.equal(baglantiAnahtari('::ffff:1.2.3.4'), '1.2.3.4');
 });
 test('SMS gönderilemezse yeni kod hemen istenebilir', async () => {
   let bozuk = true;

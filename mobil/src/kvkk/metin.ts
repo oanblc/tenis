@@ -17,7 +17,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
       'Rezervasyon yaptığınız tesis, kort, tarih, saat, ücret, giriş kodu, onay ve iptal bilgileri; rezervasyonunuzun oluşturulması ve yürütülmesi amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
       'Ders paketleriniz, dersleriniz ve antrenörünüzün ders notları ile turnuva kayıtlarınız, maç programınız ve sonuçlarınız; derslerin ve turnuvaların yürütülmesi amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
       'Tesis yetkilisiyseniz tesisinizin adı, adresi ve konumu ile yetkili adı ve iletişim numarası; başvurunuzun incelenmesi ve tesisinizin yayımlanması amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
-      'Doğrulama kodu isteme ve hatalı deneme sayıları; hesabınızın yetkisiz girişlere karşı korunması amacıyla, meşru menfaat hukuki sebebiyle işlenir (m. 5/2-f).',
+      'Doğrulama kodu isteme ve hatalı deneme sayıları ile kodun istendiği internet bağlantısının (IP) geri döndürülemeyen özeti; hesabınızın ve hizmetin yetkisiz girişlere ve kötüye kullanıma karşı korunması amacıyla, meşru menfaat hukuki sebebiyle işlenir (m. 5/2-f).',
     ],
   },
   {
@@ -55,7 +55,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
     baslik: 'Saklama süreleri',
     maddeler: [
       'Hesap ve rezervasyon bilgileriniz, hesabınız açık olduğu sürece saklanır. Hesabınızı sildiğinizde hesap kaydınız silinir; geçmiş rezervasyonlardan adınız ve telefon numaranız, sunucudan ise çektiğiniz fotoğraf ve videolar kaldırılır.',
-      'Doğrulama kodu kayıtları yaklaşık 25 saat, kullanılmayan oturumlar 90 gün sonunda silinir.',
+      'Doğrulama kodu ve bağlantı özeti kayıtları en geç yaklaşık 25 saat, kullanılmayan oturumlar 90 gün sonunda silinir.',
       'Günlük yedekler 30 gün saklanır. Sildiğiniz veriler bu sürenin sonunda yedeklerden de kaldırılmış olur.',
     ],
   },

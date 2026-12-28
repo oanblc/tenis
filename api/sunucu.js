@@ -6,6 +6,7 @@ import { OTURUM_MS, YONETIM_MS, kimlik, kimlikDizinleri } from './kimlik.js';
 import { kayitDizinleri } from './kayitlar.js';
 import { medya } from './medya.js';
 import { netgsm } from './netgsm.js';
+import { sayacDizinleri, smsSinirlari } from './smsSinir.js';
 import { tesisDizinleri, tesisIslemleri } from './tesis.js';
 import { telefonBildirimi } from './telefonBildirimi.js';
 import { uygulama } from './uygulama.js';
@@ -36,8 +37,11 @@ const haberler = db.collection('haber');
 const gonderim = telefonBildirimi({ ...sosyal, oturumlar: hesaplar.oturumlar, tesisler: kayitlar.tesisler });
 // Yöneticinin panele girebilmesi için numarasına kod gönderilebilmelidir.
 const numaralar = [...new Set([...ayar.numaralar, ...ayar.yoneticiler])];
-const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, medya: m, haberler, yoneticiler: ayar.yoneticiler, numaralar, gonder });
-const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar, yoneticiler: ayar.yoneticiler, gonder });
+const sayaclar = db.collection('sayac');
+await sayacDizinleri(sayaclar);
+const sms = { numaralar, herkese: ayar.herkese, gonder, sinirlar: smsSinirlari({ sayaclar, gizli: ayar.anahtar, gunluk: ayar.gunlukSms }) };
+const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, medya: m, haberler, yoneticiler: ayar.yoneticiler, ...sms });
+const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, yoneticiler: ayar.yoneticiler, ...sms });
 const islemKayitlari = db.collection('islemkaydi');
 await yonetimDizinleri({ kayitlar: islemKayitlari });
 const y = yonetim({ ...hesaplar, ...kayitlar, kayitlar: islemKayitlari, haberler, turnuvalar: sosyal.turnuvalar, tesisIslem: t.islem, oturumMs: OTURUM_MS });
@@ -75,5 +79,5 @@ async function hatirlatmalar() {
 void hatirlatmalar();
 
 const sunucu = uygulama({ kimlik: k, tesisler: t, canli: t.canli, yonetim: panel, medya: m, durum, anahtar: ayar.anahtar });
-sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${numaralar.length} numara, ${ayar.yoneticiler.length} yönetici` : 'bilgiler tanımlı değil'}`));
+sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${ayar.herkese ? 'bütün numaralar' : `${numaralar.length} numara`}, günlük sınır ${ayar.gunlukSms}, ${ayar.yoneticiler.length} yönetici` : 'bilgiler tanımlı değil'}`));
 process.on('SIGTERM', () => sunucu.close(() => istemci.close().then(() => process.exit(0))));

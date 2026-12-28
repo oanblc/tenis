@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 
 import { Hata } from './hata.js';
 import { RezervasyonHatasi } from './ortak.js';
+import { istemciAdresi } from './smsSinir.js';
 
 const EN_UZUN = 2000;
 /** Kort listesi ve kapatma planı uzun olabilir. */
@@ -39,7 +40,7 @@ export function uygulama({ kimlik, tesisler, canli, yonetim, medya, durum, anaht
   const beklenen = ozet(`Bearer ${anahtar}`);
 
   const hesap = {
-    'POST /kod/gonder': async (_, v) => kimlik.kodGonder(v.telefon),
+    'POST /kod/gonder': async (_, v, istek) => kimlik.kodGonder(v.telefon, istemciAdresi(istek)),
     'POST /kod/dogrula': async (_, v) => kimlik.kodDogrula(v.telefon, v.kod),
     'POST /kayit': async (jeton, v) => kimlik.kaydol(jeton, v.ad),
     'GET /ben': (jeton) => kimlik.ben(jeton),
@@ -89,7 +90,7 @@ export function uygulama({ kimlik, tesisler, canli, yonetim, medya, durum, anaht
     }
     if (!Object.hasOwn(hesap, uc)) throw new Hata(404, 'yok');
     const jeton = uc.startsWith('POST /kod/') ? null : tasiyici(istek);
-    return [200, await hesap[uc](jeton, ['POST', 'PATCH'].includes(istek.method) ? await govde(istek) : null)];
+    return [200, await hesap[uc](jeton, ['POST', 'PATCH'].includes(istek.method) ? await govde(istek) : null, istek)];
   }
 
   return createServer(async (istek, yanit) => {

@@ -6,7 +6,7 @@ export const TEKRAR_SANIYE = 60;
 const GECERLI_MS = 3 * 60_000;
 const EN_COK_DENEME = 5;
 /** Bir numaraya 24 saatte gönderilebilecek kod. */
-export const GUNLUK_SINIR = 10;
+export const GUNLUK_SINIR = 6;
 const GUN_MS = 24 * 3_600_000;
 export const OTURUM_MS = 90 * GUN_MS;
 /** Yönetim paneli oturumu uzatılmaz; süre dolunca yeniden kod istenir. */
@@ -33,8 +33,8 @@ export async function kimlikDizinleri({ kisiler, oturumlar, kodlar }) {
   await kodlar.createIndex({ tarih: 1 }, { expireAfterSeconds: 25 * 3600 });
 }
 
-/** tesisler: kişinin tesis ve rezervasyon kayıtları. gonder null ise SMS bilgileri tanımlı değildir. Kodlar ve oturum anahtarları veritabanında yalnızca özet olarak durur. */
-export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, yoneticiler = [], gonder, tesisler, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
+/** herkese: true ise numara listesi aranmaz. sinirlar: bağlantı başına ve günlük toplam SMS sınırları. tesisler: kişinin tesis ve rezervasyon kayıtları. gonder null ise SMS bilgileri tanımlı değildir. Kodlar ve oturum anahtarları veritabanında yalnızca özet olarak durur. */
+export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, herkese = false, sinirlar, yoneticiler = [], gonder, tesisler, simdi = Date.now, uret = () => String(randomInt(0, 1_000_000)).padStart(6, '0') }) {
   const gorunum = async ({ telefon, ad }) => ({ telefon, ad, ...(await tesisler?.roller(telefon)) });
   const jetonAc = async (tur, telefon, sure) => {
     const jeton = randomBytes(32).toString('base64url');
@@ -61,16 +61,19 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, yoneticil
     return kullanilan.modifiedCount ? 'tamam' : 'suresi-doldu';
   }
   const servis = {
-    async kodGonder(telefon) {
+    async kodGonder(telefon, ip) {
       if (!telefonGecerli(telefon)) throw new Hata(400, 'gecersiz');
+      if (ip) await sinirlar?.baglanti(ip);
       // Listede olmayan numaraya SMS gitmez ve bu numarayla sunucuda oturum açılamaz.
-      if (!gonder || !numaralar.includes(telefon)) return { gercek: false };
+      if (!gonder || !(herkese || numaralar.includes(telefon))) return { gercek: false };
       const an = simdi();
       const eski = await kodlar.findOne({ _id: telefon });
       const kalan = eski ? Math.ceil((eski.zaman + TEKRAR_SANIYE * 1000 - an) / 1000) : 0;
       if (kalan > 0) return { gercek: true, tekrarSaniye: kalan };
       const son = (eski?.gonderimler ?? []).filter((z) => an - z < GUN_MS);
       if (son.length >= GUNLUK_SINIR) throw new Hata(429, 'sinir');
+      // Toplam tavan dolsa da yönetici panele girebilir.
+      if (sinirlar && !yoneticiler.includes(telefon) && !(await sinirlar.kod())) throw new Hata(429, 'sinir');
       const kod = uret();
       const kayit = { zaman: an, tarih: new Date(an), ozet: kodOzeti(gizli, telefon, kod), deneme: 0, gonderimler: [...son, an] };
       // Aynı anda gelen isteklerden yalnızca kaydı yazabilen SMS gönderir.
@@ -141,8 +144,9 @@ export function kimlik({ kisiler, oturumlar, kodlar, gizli, numaralar, yoneticil
     },
 
     /** Yönetici olmayan numaraya kod gitmez; yanıt aynı olduğu için kimin yönetici olduğu anlaşılmaz. */
-    async yonetimKodu(telefon) {
+    async yonetimKodu(telefon, ip) {
       if (!telefonGecerli(telefon)) throw new Hata(400, 'gecersiz');
+      if (ip) await sinirlar?.baglanti(ip);
       if (!yoneticiler.includes(telefon)) return { tekrarSaniye: TEKRAR_SANIYE };
       const { gercek, tekrarSaniye } = await servis.kodGonder(telefon);
       if (!gercek) throw new Hata(502, 'gonderilemedi');

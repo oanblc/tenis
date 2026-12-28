@@ -39,7 +39,7 @@ function bildir(m) {
 }
 
 class OturumBitti extends Error {}
-const HATALAR = { gonderilemedi: 'Doğrulama kodu gönderilemedi. Lütfen daha sonra yeniden deneyiniz.', sinir: 'Bugün için kod gönderme sınırına ulaşıldı. Lütfen yarın yeniden deneyiniz.', gecersiz: 'Girilen bilgiler geçerli değildir.', yok: 'Aradığınız kayıt bulunamadı.' };
+const HATALAR = { gonderilemedi: 'Doğrulama kodu gönderilemedi. Lütfen daha sonra yeniden deneyiniz.', sinir: 'Kod gönderme sınırına ulaşıldı. Lütfen daha sonra yeniden deneyiniz.', gecersiz: 'Girilen bilgiler geçerli değildir.', yok: 'Aradığınız kayıt bulunamadı.' };
 async function iste(yontem, uc, govde) {
   let y;
   try {
