@@ -75,6 +75,8 @@ export function uygulama({ kimlik, tesisler, canli, yonetim, medya, durum, anaht
       const d = await durum();
       return [Object.values(d).every(Boolean) ? 200 : 503, d];
     }
+    // Geçici: arayanın kendi adresini gösterir.
+    if (istek.method === 'GET' && pathname === '/adresim') return [200, { adres: istemciAdresi(istek), baslik: Boolean(istek.headers['x-real-ip']) }];
     const [kok, ...kalan] = pathname.slice(1).split('/');
     if (kok === 'yonetim' && yonetim) return yonetim(istek, kalan, govde);
     if (kok === 'canli' && canli && istek.method === 'GET') return canliUcu(kalan);
