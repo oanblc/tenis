@@ -90,3 +90,25 @@ test('ders ve antrenör hatırlatmaları zamanında gönderilir', async () => {
   await t.hatirlat();
   assert.ok((await kodlar(HOCA, `a_${HOCA.telefon}`)).includes('hocaKatilim'));
 });
+
+test('özet yalnızca tesis yetkilisine açıktır; kort ve paket geliri, saatler ve iptaller sayılır', async () => {
+  const { is, id, saat } = await kur();
+  const oyna = (gun, s, kortId) => is(ADA, 'rezervasyon.olustur', { tesisId: id, kortId, gun, saat: s });
+  await oyna('2026-12-28', 11, 'k1');
+  const iptal = await oyna('2026-12-28', 12, 'k1');
+  await is(ADA, 'rezervasyon.iptal', iptal.id);
+  await is(SAHIP, 'panel.ayarKaydet', id, { paketler: [{ ders: 5, fiyat: 4000 }] });
+  const [hoca] = await is(SAHIP, 'panel.antrenorler', id);
+  await is(SAHIP, 'dersPanel.dogrudanTanimla', { telefon: ADA.telefon, ad: ADA.ad }, { tesisId: id, ders: 5, antrenorId: hoca.id }, null);
+  const once = await is(SAHIP, 'panel.ozet', id, 'gelecek7');
+  assert.deepEqual([once.toplam.dolu, once.kortTutari, once.paketTutari], [1, 500, 0]);
+  saat.an = Date.parse('2026-12-28T12:30:00+03:00');
+  const o = await is(SAHIP, 'panel.ozet', id, 'gecen7');
+  // Tesis 28 Aralık'ta kaydedildi: iki kortta 08-12 saatleri.
+  assert.deepEqual(o.toplam, { dolu: 1, kapasite: 10 });
+  assert.equal(o.onceki, null);
+  assert.deepEqual([o.kortTutari, o.paketTutari, o.odenmeyen, o.iptal], [500, 4000, 4000, 1]);
+  assert.ok(!JSON.stringify(o).includes(ADA.telefon) && !JSON.stringify(o).includes(ADA.ad));
+  await assert.rejects(is(ADA, 'panel.ozet', id, 'gecen7'), { durum: 403 });
+  await assert.rejects(is(SAHIP, 'panel.ozet', id, 'yil'), { durum: 400 });
+});

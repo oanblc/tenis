@@ -5,6 +5,7 @@ import { telefonGecerli, tesisTelefonuGecerli } from '@/giris/telefon';
 import type { Izin } from '@/ders/izinler';
 import type { HaftaSaatleri } from '@/ders/saatler';
 import { gunEkle, onayGerekir, trSimdi, zamanYaz } from '@/tesis/saat';
+import type { OzetDonemi, TesisOzeti } from '@/panel/ozet';
 import type { AntrenorKaydi, Dogrulama, DoluSaatler, Gun, Tesis, TesisAyari, TesisBilgisi, YeniTesis, Zemin } from '@/tesis/tipler';
 
 export type KayitDurumu = 'bekliyor' | 'onayli' | 'reddedildi' | 'iptal';
@@ -140,6 +141,8 @@ export type TakvimKaydi = { id: string | null; kortId: string; saat: number; ad:
 /** Tesis yetkilisinin yapabildikleri. */
 export interface PanelServisi {
   takvim(tesisId: string, gun: Gun): Promise<TakvimKaydi[]>;
+  /** Doluluk ve ücret toplamları; kişisel bilgi içermez. */
+  ozet(tesisId: string, donem: OzetDonemi): Promise<TesisOzeti>;
   talepler(tesisId: string): Promise<Rezervasyon[]>;
   getir(tesisId: string, id: string): Promise<Rezervasyon | null>;
   yanitla(tesisId: string, id: string, yanit: 'onayli' | 'reddedildi'): Promise<void>;

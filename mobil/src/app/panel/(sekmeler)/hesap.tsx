@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { View } from 'react-native';
 
 import { HesapSayfasi } from '@/giris/HesapSayfasi';
 import { usePanel } from '@/panel/talepler';
@@ -11,6 +12,9 @@ export default function PanelHesap() {
   const { veri: tesis } = useVeri(`tesis:${tesisId}`, () => tesisServisi.tesis(tesisId));
   return (
     <HesapSayfasi gorev={tesis ? `${tesis.ad} yetkilisi` : undefined}>
+      <View style={{ marginBottom: 24 }}>
+        <SatirDugme simge="grafik" ad="Doluluk ve gelir özeti" bas={() => router.push('/panel/ozet')} />
+      </View>
       <Bolum ad="Tesis ayarları">
         <SatirDugme simge="bina" ad="Tesis bilgileri" bas={() => router.push('/panel/tesis-bilgileri')} />
         <SatirDugme simge="kort" ad="Kortlar ve ücretler" bas={() => router.push('/panel/kortlar')} />

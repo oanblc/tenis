@@ -163,6 +163,12 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
     kodUret: async () => `TN ${String(Math.floor(rastgele() * 10_000)).padStart(4, '0')}`,
     kisinin: async (telefon) => (await hepsi()).filter((r) => r.telefon === telefon),
     tesisin: async (tesisId, gun) => (await hepsi()).filter((r) => r.tesisId === tesisId && (!gun || r.gun === gun)),
+    ozet: {
+      rezervasyonlar: async (tesisId, bas, bit) => (await hepsi()).filter((r) => r.tesisId === tesisId && r.gun >= bas && r.gun <= bit),
+      kapatmalar: async (tesisId, bas, bit) => (await kapatmaKaydi.hepsi()).filter((k) => k.tesisId === tesisId && k.gun >= bas && k.gun <= bit),
+      paketler: async (tesisId) => (await paketler.hepsi()).filter((p) => p.tesisId === tesisId),
+      kayitGunu: async () => null,
+    },
     kapatmalar: { ...kapatmaKaydi, gunun: async (tesisId, gun) => (await kapatmaKaydi.hepsi()).filter((k) => k.tesisId === tesisId && k.gun === gun && !k.acildi) },
   });
   const { kortDenetle, kortAyir, ekle } = cekirdek;

@@ -349,6 +349,10 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
       for (const { t, m } of await tesisMaclari(tesisId, gun)) if (kortuTutar(m, simdi())) (sonuc[m.yer!.kortId] ??= []).push(...macSaatleri(t, m));
       return sonuc;
     },
+    /** İki gün arasında (dahil) maçların tuttuğu saatler. */
+    async araliktaki(tesisId: string, bas: Gun, bit: Gun) {
+      return (await tesisMaclari(tesisId)).filter(({ m }) => m.yer!.gun >= bas && m.yer!.gun <= bit && kortuTutar(m, simdi())).flatMap(({ t, m }) => macSaatleri(t, m).map((saat) => ({ gun: m.yer!.gun, kortId: m.yer!.kortId, saat })));
+    },
     async takvim(tesisId: string, gun: Gun) {
       const maclar = (await tesisMaclari(tesisId, gun)).filter(({ m }) => kortuTutar(m, simdi()));
       const adlar = await adlari(maclar.map((x) => x.t.id));

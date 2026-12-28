@@ -20,7 +20,7 @@ const gecersiz = (metin: string | null) => {
 };
 
 /** Sunucu yokken geliştirme içindir; kayıtlar yalnızca bu cihazda durur. */
-export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler }: Ic): { maclari(id: string): Promise<TurnuvaMaci[]>; oyuncu: TurnuvaServisi; panel: TurnuvaPaneli; kort: Pick<ReturnType<typeof macServisi>, 'doluSaatler' | 'takvim' | 'etkilenen' | 'kortDegistir' | 'yaklasan' | 'bekleyenMacKortu' | 'oyuncuMaclari'>; /** Oynanıp sonuçlanan maçlar, oynanış sırasıyla; telefon verilirse yalnızca o oyuncuların maçları. */ oynananlar(telefon?: string | string[]): Promise<OynananTurnuvaMaci[]>; /** Yeniden eskiye. */ dereceler(telefon: string): Promise<TurnuvaDerecesi[]> } {
+export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler }: Ic): { maclari(id: string): Promise<TurnuvaMaci[]>; oyuncu: TurnuvaServisi; panel: TurnuvaPaneli; kort: Pick<ReturnType<typeof macServisi>, 'doluSaatler' | 'takvim' | 'etkilenen' | 'kortDegistir' | 'yaklasan' | 'araliktaki' | 'bekleyenMacKortu' | 'oyuncuMaclari'>; /** Oynanıp sonuçlanan maçlar, oynanış sırasıyla; telefon verilirse yalnızca o oyuncuların maçları. */ oynananlar(telefon?: string | string[]): Promise<OynananTurnuvaMaci[]>; /** Yeniden eskiye. */ dereceler(telefon: string): Promise<TurnuvaDerecesi[]> } {
   const turnuvalar = koleksiyon<Turnuva>(depo, 'turnuva');
   const basvurular = koleksiyon<Basvuru>(depo, 'turnuvakayit');
   const kayitlari = async (id: string) => (await basvurular.hepsi({ turnuvaId: id })).filter((b) => b.turnuvaId === id);
@@ -276,6 +276,6 @@ export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulS
       yedekAl: (...a) => sirayla(() => mac.panel.yedekAl(...a)),
     },
     /** Kort takvimi, doluluk ve kort kapatma için. */
-    kort: { doluSaatler: mac.doluSaatler, takvim: mac.takvim, etkilenen: mac.etkilenen, kortDegistir: mac.kortDegistir, yaklasan: mac.yaklasan, bekleyenMacKortu: mac.bekleyenMacKortu, oyuncuMaclari: mac.oyuncuMaclari },
+    kort: { doluSaatler: mac.doluSaatler, takvim: mac.takvim, etkilenen: mac.etkilenen, kortDegistir: mac.kortDegistir, yaklasan: mac.yaklasan, araliktaki: mac.araliktaki, bekleyenMacKortu: mac.bekleyenMacKortu, oyuncuMaclari: mac.oyuncuMaclari },
   };
 }

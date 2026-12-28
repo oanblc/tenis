@@ -516,6 +516,67 @@ function degisiklikMetni(eski, yeni) {
   return metin && (metin.startsWith(yeni.tesisAd) ? metin : `${yeni.tesisAd}: ${metin}`);
 }
 
+// src/panel/ozet.ts
+var GUN_SAYISI = { gecen7: 7, gecen30: 30, gelecek7: 7 };
+function donemGunleri(donem, ms) {
+  const bugun = trSimdi(ms).gun;
+  const n = GUN_SAYISI[donem];
+  return donem === "gelecek7" ? { bas: bugun, bit: gunEkle(bugun, n - 1), oncekiBas: null } : { bas: gunEkle(bugun, 1 - n), bit: bugun, oncekiBas: gunEkle(bugun, 1 - 2 * n) };
+}
+function ozetHesapla({ tesis, rezervasyonlar, kapatmalar, maclar, paketler, kayitGunu }, donem, ms) {
+  const { bas, bit, oncekiBas } = donemGunleri(donem, ms);
+  const gelecek = donem === "gelecek7";
+  const sayilir = (gun, saat) => ms < baslangicMs(gun, saat) === gelecek;
+  const anahtar2 = (x) => `${x.gun}|${x.kortId}|${x.saat}`;
+  const kapali = new Set(kapatmalar.filter((k) => !k.acildi).flatMap((k) => k.kortIdler.flatMap((kortId) => Array.from({ length: k.bit - k.bas }, (_, i) => anahtar2({ gun: k.gun, kortId, saat: k.bas + i })))));
+  function topla2(ilk, son) {
+    const icinde = (x) => x.gun >= ilk && x.gun <= son && sayilir(x.gun, x.saat);
+    const dolu2 = /* @__PURE__ */ new Map();
+    for (const m of maclar) if (icinde(m)) dolu2.set(anahtar2(m), { ...m, tur: "turnuva", tutar: 0 });
+    for (const r of rezervasyonlar) {
+      if (r.kayit !== "onayli") continue;
+      saatleri(r).forEach((saat, i) => {
+        const x = { gun: r.gun, kortId: r.kortId, kortAd: r.kortAd, saat, tur: r.ders ? "ders" : "kiralama", tutar: r.ucretler?.[i] ?? r.tutar / suresi(r) };
+        if (icinde(x)) dolu2.set(anahtar2(x), x);
+      });
+    }
+    const yerler2 = new Map([...dolu2].map(([a, x]) => [a, x]));
+    for (let gun = kayitGunu && kayitGunu > ilk ? kayitGunu : ilk; gun <= son; gun = gunEkle(gun, 1)) {
+      for (const k of tesis.kortlar) for (let saat = tesis.acilis; saat < tesis.kapanis; saat++) {
+        const x = { gun, kortId: k.id, saat };
+        if (sayilir(gun, saat) && !kapali.has(anahtar2(x))) yerler2.set(anahtar2(x), x);
+      }
+    }
+    return { dolu: dolu2, yerler: yerler2 };
+  }
+  const { dolu, yerler } = topla2(bas, bit);
+  const say2 = (uyar) => ({ dolu: [...dolu.values()].filter(uyar).length, kapasite: [...yerler.values()].filter(uyar).length });
+  const doluListe = [...dolu.values()];
+  const tutar = (l) => Math.round(l.reduce((n, x) => n + x.tutar, 0));
+  const turSay = (tur) => doluListe.filter((x) => x.tur === tur).length;
+  const kendi = rezervasyonlar.filter((r) => r.gun >= bas && r.gun <= bit && sayilir(r.gun, r.saat));
+  const satilan = gelecek ? [] : paketler.filter((p) => p.kayit === "aktif" && p.satis !== void 0 && p.satis >= bas && p.satis <= bit);
+  const kaldirilan = new Map(doluListe.filter((x) => !tesis.kortlar.some((k) => k.id === x.kortId)).map((x) => [x.kortId, x.kortAd ?? "Kaldırılan kort"]));
+  const onceki = oncekiBas && !(kayitGunu && kayitGunu > oncekiBas) ? topla2(oncekiBas, gunEkle(bas, -1)) : null;
+  return {
+    bas,
+    bit,
+    toplam: { dolu: dolu.size, kapasite: yerler.size },
+    onceki: onceki && { dolu: onceki.dolu.size, kapasite: onceki.yerler.size },
+    kullanim: { kiralama: turSay("kiralama"), ders: turSay("ders"), turnuva: turSay("turnuva") },
+    rezervasyon: kendi.filter((r) => r.kayit === "onayli" && !r.ders).length,
+    iptal: kendi.filter((r) => r.kayit === "iptal").length,
+    yanitsiz: kendi.filter((r) => durumu(r, ms) === "suresi-doldu").length,
+    kortTutari: tutar(doluListe),
+    paketTutari: satilan.reduce((n, p) => n + p.fiyat, 0),
+    paketAdet: satilan.length,
+    odenmeyen: paketler.filter((p) => p.kayit === "aktif" && p.odeme === null).reduce((n, p) => n + p.fiyat, 0),
+    saatler: [...new Set([...yerler.values()].map((x) => x.saat))].sort((a, b) => a - b).map((saat) => ({ saat, ...say2((x) => x.saat === saat) })),
+    gunler: Array.from({ length: 7 }, (_, i) => say2((x) => ((/* @__PURE__ */ new Date(`${x.gun}T00:00:00Z`)).getUTCDay() + 6) % 7 === i)),
+    kortlar: [...tesis.kortlar, ...[...kaldirilan].map(([id, ad]) => ({ id, ad }))].map(({ id, ad }) => ({ id, ad, ...say2((x) => x.kortId === id), tutar: tutar(doluListe.filter((x) => x.kortId === id)) }))
+  };
+}
+
 // src/rezervasyon/cekirdek.ts
 function doluluk(kayitlar, kapatmalar, ms, sonuc = {}) {
   for (const r of kayitlar) if (acik(r, ms)) (sonuc[r.kortId] ??= []).push(...saatleri(r));
@@ -613,6 +674,15 @@ function rezervasyonCekirdegi(v) {
     const maclar = (await turnuva?.etkilenen(tesisId, gun, kortIdler, bas, bit) ?? []).map((m) => ({ id: m.id, ad: m.ad, saat: m.saatler[0], bit: m.saatler.at(-1) + 1, kortAd: m.kortAd, ders: false, kisalir: false, turnuva: true, yeniKort: m.basladi ? null : yeniKort(m.saatler) }));
     return [...rezervasyonlar, ...maclar];
   }
+  async function uydurulanlar(tesis, kendi, maclar, bas, bit) {
+    const gunler = [];
+    for (let g = bas; g <= bit; g = gunEkle(g, 1)) gunler.push(g);
+    const alinmis = /* @__PURE__ */ new Set([...kendi.filter((r) => r.kayit === "onayli" || r.kayit === "bekliyor").flatMap((r) => saatleri(r).map((x) => `${r.gun}|${r.kortId}|${x}`)), ...maclar.map((m) => `${m.gun}|${m.kortId}|${m.saat}`)]);
+    return (await Promise.all(gunler.map(async (gun) => {
+      const [doluSaatler, kapali] = await Promise.all([v.doluSaatler(tesis.id, gun), v.kapatmalar.gunun(tesis.id, gun)]);
+      return tesis.kortlar.flatMap((k) => [...new Set(doluSaatler[k.id] ?? [])].filter((saat) => !alinmis.has(`${gun}|${k.id}|${saat}`) && !kapali.some((x) => x.kortIdler.includes(k.id) && saat >= x.bas && saat < x.bit)).map((saat) => ({ id: `ornek-${gun}-${k.id}-${saat}`, telefon: "", ad: "", kaynak: "uygulama", tesisId: tesis.id, tesisAd: tesis.ad, semt: tesis.semt, kortId: k.id, kortAd: k.ad, zemin: k.zemin, kapali: k.kapali, gun, saat, tutar: fiyat(tesis, k, saat), kayit: "onayli", sonYanit: null, kod: "" })));
+    }))).flat();
+  }
   const oyuncu = {
     olustur: (kisi, secim) => v.sirayla(secim.tesisId, () => kortAyir(kisi, secim)),
     listele: v.kisinin,
@@ -642,6 +712,21 @@ function rezervasyonCekirdegi(v) {
         }))
       );
       return [...kendi, ...maclar, ...ornek];
+    },
+    async ozet(tesisId, donem) {
+      const ms = simdi();
+      const { bas, bit, oncekiBas } = donemGunleri(donem, ms);
+      const ilk = oncekiBas ?? bas;
+      const [tesis, rezervasyonlar, kapatmalar, maclar, paketler, kayitGunu] = await Promise.all([
+        v.tesis(tesisId),
+        v.ozet.rezervasyonlar(tesisId, ilk, bit),
+        v.ozet.kapatmalar(tesisId, ilk, bit),
+        turnuva?.araliktaki(tesisId, ilk, bit) ?? [],
+        v.ozet.paketler(tesisId),
+        v.ozet.kayitGunu(tesisId)
+      ]);
+      if (!tesis) throw new RezervasyonHatasi("gecersiz", "Tesis bulunamadı.");
+      return ozetHesapla({ tesis, rezervasyonlar: v.uydurmaAd ? [...rezervasyonlar, ...await uydurulanlar(tesis, rezervasyonlar, maclar, ilk, bit)] : rezervasyonlar, kapatmalar, maclar, paketler, kayitGunu }, donem, ms);
     },
     talepler: async (tesisId) => (await v.tesisin(tesisId)).filter((r) => durumu(r, simdi()) === "bekliyor").sort((a, b) => (a.sonYanit ?? 0) - (b.sonYanit ?? 0)),
     getir: tesisinki,
@@ -2899,11 +2984,11 @@ function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoc
         const tesis = await tesisler().tesis(tesisId);
         const antrenor = tesis?.antrenorler.find((x) => x.id === antrenorId);
         if (!tesis || !antrenor) throw hata7("Seçtiğiniz antrenör artık tanımlı değildir.");
-        await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: "aktif", odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
+        await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: "aktif", odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
       }),
       dogrudanTanimla: (kisi, secim, odeme) => sirayla(async () => {
         const { tesis, bilgi } = await secimiBul(secim);
-        return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: "aktif", odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
+        return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: "aktif", odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
       }),
       reddet: (tesisId, id) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "talep"), kayit: "reddedildi" })),
       odemeAl: (tesisId, id, odeme) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "aktif"), odeme })),
@@ -3245,6 +3330,10 @@ function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuvaYaz, t
       for (const { t: t2, m } of await tesisMaclari(tesisId, gun)) if (kortuTutar(m, simdi())) (sonuc[m.yer.kortId] ??= []).push(...macSaatleri(t2, m));
       return sonuc;
     },
+    /** İki gün arasında (dahil) maçların tuttuğu saatler. */
+    async araliktaki(tesisId, bas, bit) {
+      return (await tesisMaclari(tesisId)).filter(({ m }) => m.yer.gun >= bas && m.yer.gun <= bit && kortuTutar(m, simdi())).flatMap(({ t: t2, m }) => macSaatleri(t2, m).map((saat) => ({ gun: m.yer.gun, kortId: m.yer.kortId, saat })));
+    },
     async takvim(tesisId, gun) {
       const maclar = (await tesisMaclari(tesisId, gun)).filter(({ m }) => kortuTutar(m, simdi()));
       const adlar = await adlari(maclar.map((x) => x.t.id));
@@ -3529,7 +3618,7 @@ function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler:
       yedekAl: (...a) => sirayla(() => mac.panel.yedekAl(...a))
     },
     /** Kort takvimi, doluluk ve kort kapatma için. */
-    kort: { doluSaatler: mac.doluSaatler, takvim: mac.takvim, etkilenen: mac.etkilenen, kortDegistir: mac.kortDegistir, yaklasan: mac.yaklasan, bekleyenMacKortu: mac.bekleyenMacKortu, oyuncuMaclari: mac.oyuncuMaclari }
+    kort: { doluSaatler: mac.doluSaatler, takvim: mac.takvim, etkilenen: mac.etkilenen, kortDegistir: mac.kortDegistir, yaklasan: mac.yaklasan, araliktaki: mac.araliktaki, bekleyenMacKortu: mac.bekleyenMacKortu, oyuncuMaclari: mac.oyuncuMaclari }
   };
 }
 

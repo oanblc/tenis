@@ -65,6 +65,7 @@ export function birlesikServisler({ acik, islem, canli }: Istemci, yerel: Yerel 
 
   const panel: PanelServisi = {
     takvim: (t, gun) => p(t, 'takvim', [t, gun], (y) => y.panel.takvim(t, gun)),
+    ozet: (t, donem) => p(t, 'ozet', [t, donem], (y) => y.panel.ozet(t, donem)),
     talepler: (t) => p(t, 'talepler', [t], (y) => y.panel.talepler(t)),
     getir: (t, id) => p(t, 'getir', [t, id], (y) => y.panel.getir(t, id)),
     yanitla: (t, id, yanit) => p(t, 'yanitla', [t, id, yanit], (y) => y.panel.yanitla(t, id, yanit)),

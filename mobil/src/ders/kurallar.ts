@@ -22,6 +22,8 @@ export type Paket = {
   kayit: 'talep' | 'aktif' | 'reddedildi' | 'geri-cekildi' | 'iptal';
   /** Son kullanım günü (dahil); paket tanımlanana kadar null. */
   sonGun: Gun | null;
+  /** Tesisin paketi tanımladığı gün; talepte ve bu bilgi eklenmeden önceki paketlerde bulunmaz. */
+  satis?: Gun;
   /** null: tesiste ödenecek. */
   odeme: Odeme | null;
   uzatma?: 'istendi' | 'reddedildi';

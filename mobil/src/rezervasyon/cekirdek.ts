@@ -1,4 +1,6 @@
-import { bosSaatler, saatUcretleri, tl, topla } from '@/tesis/saat';
+import type { Paket } from '@/ders/kurallar';
+import { donemGunleri, ozetHesapla } from '@/panel/ozet';
+import { bosSaatler, fiyat, gunEkle, saatUcretleri, tl, topla } from '@/tesis/saat';
 import type { DoluSaatler, Gun, Kort, Tesis } from '@/tesis/tipler';
 
 import {
@@ -14,6 +16,7 @@ type TurnuvaKortlari = {
   yaklasan(tesisId: string): Promise<{ ad: string; kortAd: string; gun: Gun; saat: number; sure?: number }[]>;
   kortDegistir(id: string, kort: { id: string; ad: string } | null, neden: KapatmaNedeni): Promise<unknown>;
   doluSaatler(tesisId: string, gun: Gun): Promise<DoluSaatler>;
+  araliktaki(tesisId: string, bas: Gun, bit: Gun): Promise<{ gun: Gun; kortId: string; saat: number }[]>;
 };
 
 /** Kayıtların nerede durduğu: örnek veride telefon, gerçek veride sunucunun veritabanı. */
@@ -34,6 +37,13 @@ export type RezervasyonVerisi = {
     yaz(k: Kapatma): Promise<unknown>;
     ekle(kur: (id: string) => Kapatma): Promise<unknown>;
   };
+  /** İki gün arasındaki (dahil) kayıtlar ve tesisin paketleri; özet için okunur. */
+  ozet: {
+    rezervasyonlar(tesisId: string, bas: Gun, bit: Gun): Promise<Rezervasyon[]>;
+    kapatmalar(tesisId: string, bas: Gun, bit: Gun): Promise<Kapatma[]>;
+    paketler(tesisId: string): Promise<Paket[]>;
+    kayitGunu(tesisId: string): Promise<Gun | null>;
+  };
   turnuva?: TurnuvaKortlari;
   /** Yalnızca örnek tesislerde: üretilen dolu saatin takvimdeki adı. */
   uydurmaAd?(kortId: string, gun: Gun, saat: number): string;
@@ -49,7 +59,7 @@ export function doluluk(kayitlar: Rezervasyon[], kapatmalar: Kapatma[], ms: numb
 }
 
 type OyuncuIslemleri = Omit<RezervasyonServisi, 'cakisanlar'>;
-type PanelIslemleri = Pick<PanelServisi, 'takvim' | 'talepler' | 'getir' | 'yanitla' | 'kaydet' | 'iptal' | 'kapatmalar' | 'kapatmaPlani' | 'saatDisi' | 'kapat' | 'kortAc'>;
+type PanelIslemleri = Pick<PanelServisi, 'takvim' | 'ozet' | 'talepler' | 'getir' | 'yanitla' | 'kaydet' | 'iptal' | 'kapatmalar' | 'kapatmaPlani' | 'saatDisi' | 'kapat' | 'kortAc'>;
 
 /** Rezervasyon kurallarını uygular. Örnek veri ve sunucu aynı kodu kullanır. */
 export function rezervasyonCekirdegi(v: RezervasyonVerisi) {
@@ -149,6 +159,19 @@ export function rezervasyonCekirdegi(v: RezervasyonVerisi) {
     return [...rezervasyonlar, ...maclar];
   }
 
+  /** Örnek tesislerde üretilen dolu saatlerin özetteki karşılığı. */
+  async function uydurulanlar(tesis: Tesis, kendi: Rezervasyon[], maclar: { gun: Gun; kortId: string; saat: number }[], bas: Gun, bit: Gun): Promise<Rezervasyon[]> {
+    const gunler: Gun[] = [];
+    for (let g = bas; g <= bit; g = gunEkle(g, 1)) gunler.push(g);
+    const alinmis = new Set([...kendi.filter((r) => r.kayit === 'onayli' || r.kayit === 'bekliyor').flatMap((r) => saatleri(r).map((x) => `${r.gun}|${r.kortId}|${x}`)), ...maclar.map((m) => `${m.gun}|${m.kortId}|${m.saat}`)]);
+    return (await Promise.all(gunler.map(async (gun) => {
+      const [doluSaatler, kapali] = await Promise.all([v.doluSaatler(tesis.id, gun), v.kapatmalar.gunun(tesis.id, gun)]);
+      return tesis.kortlar.flatMap((k) => [...new Set(doluSaatler[k.id] ?? [])]
+        .filter((saat) => !alinmis.has(`${gun}|${k.id}|${saat}`) && !kapali.some((x) => x.kortIdler.includes(k.id) && saat >= x.bas && saat < x.bit))
+        .map((saat): Rezervasyon => ({ id: `ornek-${gun}-${k.id}-${saat}`, telefon: '', ad: '', kaynak: 'uygulama', tesisId: tesis.id, tesisAd: tesis.ad, semt: tesis.semt, kortId: k.id, kortAd: k.ad, zemin: k.zemin, kapali: k.kapali, gun, saat, tutar: fiyat(tesis, k, saat), kayit: 'onayli', sonYanit: null, kod: '' })));
+    }))).flat();
+  }
+
   const oyuncu: OyuncuIslemleri = {
     olustur: (kisi, secim) => v.sirayla(secim.tesisId, () => kortAyir(kisi, secim)),
     listele: v.kisinin,
@@ -181,6 +204,16 @@ export function rezervasyonCekirdegi(v: RezervasyonVerisi) {
           })),
       );
       return [...kendi, ...maclar, ...ornek];
+    },
+    async ozet(tesisId, donem) {
+      const ms = simdi();
+      const { bas, bit, oncekiBas } = donemGunleri(donem, ms);
+      const ilk = oncekiBas ?? bas;
+      const [tesis, rezervasyonlar, kapatmalar, maclar, paketler, kayitGunu] = await Promise.all([
+        v.tesis(tesisId), v.ozet.rezervasyonlar(tesisId, ilk, bit), v.ozet.kapatmalar(tesisId, ilk, bit), turnuva?.araliktaki(tesisId, ilk, bit) ?? [], v.ozet.paketler(tesisId), v.ozet.kayitGunu(tesisId),
+      ]);
+      if (!tesis) throw new RezervasyonHatasi('gecersiz', 'Tesis bulunamadı.');
+      return ozetHesapla({ tesis, rezervasyonlar: v.uydurmaAd ? [...rezervasyonlar, ...(await uydurulanlar(tesis, rezervasyonlar, maclar, ilk, bit))] : rezervasyonlar, kapatmalar, maclar, paketler, kayitGunu }, donem, ms);
     },
     talepler: async (tesisId) => (await v.tesisin(tesisId)).filter((r) => durumu(r, simdi()) === 'bekliyor').sort((a, b) => (a.sonYanit ?? 0) - (b.sonYanit ?? 0)),
     getir: tesisinki,

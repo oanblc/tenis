@@ -147,12 +147,12 @@ export function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, 
           const tesis = await tesisler().tesis(tesisId);
           const antrenor = tesis?.antrenorler.find((x) => x.id === antrenorId);
           if (!tesis || !antrenor) throw hata('Seçtiğiniz antrenör artık tanımlı değildir.');
-          await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: 'aktif', odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
+          await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: 'aktif', odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
         }),
       dogrudanTanimla: (kisi, secim, odeme) =>
         sirayla(async () => {
           const { tesis, bilgi } = await secimiBul(secim);
-          return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: 'aktif', odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
+          return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: 'aktif', odeme, satis: trSimdi(simdi()).gun, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
         }),
       reddet: (tesisId, id) => sirayla(async () => paketler.yaz({ ...(await tesisPaketi(tesisId, id, 'talep')), kayit: 'reddedildi' })),
       odemeAl: (tesisId, id, odeme: Odeme) => sirayla(async () => paketler.yaz({ ...(await tesisPaketi(tesisId, id, 'aktif')), odeme })),
