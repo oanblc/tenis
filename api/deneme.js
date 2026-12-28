@@ -190,6 +190,8 @@ adim('durum ve yetki');
     assert.ok((await tamam(diger, 'antrenor.program')).some((x) => x.id === dersNo));
     await tamam(oyuncu, 'rezervasyon.iptal', dersNo);
     await tamam(sahip, 'dersPanel.iptal', id, paket.id);
+    assert.equal((await islem(sahip, 'panel.antrenorCikar', id, hoca.id)).kod, 409, 'paket satan tesis antrenörsüz kalmamalı');
+    await tamam(sahip, 'panel.ayarKaydet', id, { paketler: [] });
     await tamam(sahip, 'panel.antrenorCikar', id, hoca.id);
     adim('ders paketi, ders ayırma ve antrenör programı');
     const sonra = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
