@@ -22,7 +22,7 @@ import { Avatar } from '@/tasarim/form';
 import { Vurgu } from '@/tasarim/Vurgu';
 import { gunParcala, saatYaz } from '@/tesis/saat';
 import { macServisi, useSimdi, useVeri } from '@/tesis/veri';
-import { YAYIN_ACIKLAMASI, YayinTercihi } from '@/yayin/YayinTercihi';
+import { YAYIN_ACIKLAMASI, YayinTercihi, useYayinIzni } from '@/yayin/YayinTercihi';
 
 const YOKLAMA_MS = 3000;
 const SONUC_SIMGESI: Record<SonucDurumu, SimgeAdi> = { bekliyor: 'gecmis', onaylandi: 'onay', itiraz: 'uyari', onaysiz: 'bilgi' };
@@ -54,6 +54,7 @@ export default function MacEkrani() {
 }
 
 function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele: () => void }) {
+  const yayinIzni = useYayinIzni();
   useKeepAwake();
   const kenar = useSafeAreaInsets();
   const altBosluk = useAltBosluk();
@@ -103,6 +104,7 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
 
   const yayinSor = () => {
     const acik = m.yayin?.ben;
+    if (!acik && !yayinIzni()) return;
     const degis = () => macServisi.yayinla(telefon, m.id, !acik).then(() => bildir(acik ? 'Skor yayından kaldırılmıştır.' : 'Skor yayınlanmaktadır.')).catch((e) => setHata(islemHatasi(e))).finally(tazele);
     sor(acik ? 'Yayını kaldır' : 'Skoru yayınla', acik ? 'Adınız, canlı skorlar sayfasından kaldırılacaktır.' : YAYIN_ACIKLAMASI, [
       { text: 'Vazgeç', style: 'cancel' },

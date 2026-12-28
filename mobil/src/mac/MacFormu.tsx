@@ -12,7 +12,7 @@ import { geriGit } from '@/tasarim/geri';
 import { Adim, AnaDugme, GelistirmeNotu, Hata, MetinAlani } from '@/tasarim/parcalar';
 import { bildir } from '@/tasarim/Popup';
 import { macServisi } from '@/tesis/veri';
-import { YAYIN_ACIKLAMASI } from '@/yayin/YayinTercihi';
+import { YAYIN_ACIKLAMASI, useYayinIzni } from '@/yayin/YayinTercihi';
 
 import { OyuncuSec } from './Karsilasma';
 import { FORMATLAR, type MacAyari } from './kurallar';
@@ -35,6 +35,7 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
   const [a, setA] = useState<Omit<MacAyari, 'rakip'> & { rakip: string | null; yer: string }>({ rakip: null, format: 'dokuz', ilkServis: 0, yer: '' });
   useDegisti(a);
   const [yayin, setYayin] = useState(false);
+  const yayinIzni = useYayinIzni();
   const degis = (yeni: Partial<typeof a>) => setA((x) => ({ ...x, ...yeni }));
   const { kaydirici, yer, gec } = useAdimAdim<'bicim' | 'servis' | 'yayin'>();
   const yerAlani = useRef<ComponentRef<typeof TextInput>>(null);
@@ -73,7 +74,7 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
       <View {...yer('servis')}><Bolum ad="İlk servis">
         <OyuncuSec adlar={[kullanici.ad, rakip.trim() || 'Rakip']} secili={a.ilkServis} sec={(ilkServis) => { degis({ ilkServis }); gec('yayin'); }} />
       </Bolum></View>
-      <View {...yer('yayin')}><AcKapa ad="Skoru yayınla" not={YAYIN_ACIKLAMASI} acik={yayin} degis={setYayin} /></View>
+      <View {...yer('yayin')}><AcKapa ad="Skoru yayınla" not={YAYIN_ACIKLAMASI} acik={yayin} degis={(acik) => (!acik || yayinIzni()) && setYayin(acik)} /></View>
       {!kullanici.sunucu && <GelistirmeNotu metin={ORNEK_HESAP} />}
     </Adim>
   );
