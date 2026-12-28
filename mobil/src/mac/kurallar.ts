@@ -117,6 +117,8 @@ export type Mac = {
   sureSonu: number;
   /** Yalnızca kort rezervasyonu olmadan başlatılan maçta: başladığı an. */
   basladi?: number;
+  /** Skorun herkese açık gösterilmesine izin veren oyuncuların numaraları. */
+  yayin?: string[];
 };
 
 export type MacDurumu = 'devam' | 'tamamlandi' | 'bitirildi';
@@ -166,6 +168,8 @@ export type MacGorunumu = Pick<Mac, 'id' | 'format' | 'ilkServis' | 'sayilar' | 
   /** Skoru bu kişi mi giriyor. */
   giriyor: boolean;
   girenAd: string;
+  /** Maçta oynamayan kişide null. */
+  yayin: { ben: boolean; diger: boolean } | null;
   yonetim: { kod: string; katilanlar: { no: number; ad: string }[]; girenNo: number | null; rakipNo: number | null } | null;
 };
 export type MacAyari = { rakip: string; format: Format; ilkServis: Taraf };
@@ -188,6 +192,8 @@ export interface MacServisi {
   /** Yalnızca rakip yanıtlar; itiraz sonradan onaya çevrilebilir. */
   sonucYanitla(telefon: string, id: string, gorulen: string, yanit: 'onaylandi' | 'itiraz'): Promise<void>;
   bitir(telefon: string, id: string): Promise<void>;
+  /** Oyuncu, skorun web sitesinde ve uygulamada yayınlanmasına izin verir veya iznini geri alır; maç bittikten sonra da değiştirilebilir. */
+  yayinla(telefon: string, id: string, acik: boolean): Promise<void>;
   /** Onaylanmamış sonucu düzeltmek için maçı yeniden açar; tamamlanan maçın son sayısı da geri alınır. */
   yenidenAc(telefon: string, id: string): Promise<void>;
   /** Sıralamayı kurar ya da değiştirir; oynanmış maçlar korunur. */

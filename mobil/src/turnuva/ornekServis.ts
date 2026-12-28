@@ -1,5 +1,5 @@
 import type { Depo } from '@/giris/sahteServis';
-import { koleksiyon } from '@/rezervasyon/koleksiyon';
+import { koleksiyon, type Ipucu } from '@/rezervasyon/koleksiyon';
 import { RezervasyonHatasi, type Kisi } from '@/rezervasyon/kurallar';
 import { bosSaatler, gunEkle, trSimdi } from '@/tesis/saat';
 import { dereceBul, type OynananTurnuvaMaci, type TurnuvaDerecesi } from '@/rakip/paylasim';
@@ -9,7 +9,7 @@ import {
   EN_COK_GUN, baslamadi, etkin, kayitlarAcik, kilitliDegisti, kontenjan, musaitlikHatasi, oyuncuHatasi, sonlandirilabilir, turnuvaDurumu, turnuvaGunleri, turnuvaHatasi,
   type Basvuru, type BasvuruDurumu, type KayitIstegi, type Musaitlik, type Turnuva, type TurnuvaGorunumu, type TurnuvaPaneli, type TurnuvaServisi,
 } from './kurallar';
-import { macBasi } from './maclar';
+import { macBasi, type TurnuvaMaci } from './maclar';
 import { macServisi, type MesgulSaatler } from './macServisi';
 
 type Ic = { depo: Depo; simdi: () => number; rastgele: () => number; sirayla<T>(is: () => Promise<T>): Promise<T>; tesisler: () => TesisServisi; mesgulSaatler: MesgulSaatler };
@@ -20,10 +20,10 @@ const gecersiz = (metin: string | null) => {
 };
 
 /** Sunucu yokken geliştirme içindir; kayıtlar yalnızca bu cihazda durur. */
-export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler }: Ic): { oyuncu: TurnuvaServisi; panel: TurnuvaPaneli; kort: Pick<ReturnType<typeof macServisi>, 'doluSaatler' | 'takvim' | 'etkilenen' | 'kortDegistir' | 'yaklasan' | 'bekleyenMacKortu' | 'oyuncuMaclari'>; /** Oynanıp sonuçlanan maçlar, oynanış sırasıyla; telefon verilirse yalnızca o oyuncunun maçları. */ oynananlar(telefon?: string): Promise<OynananTurnuvaMaci[]>; /** Yeniden eskiye. */ dereceler(telefon: string): Promise<TurnuvaDerecesi[]> } {
+export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler }: Ic): { maclari(id: string): Promise<TurnuvaMaci[]>; oyuncu: TurnuvaServisi; panel: TurnuvaPaneli; kort: Pick<ReturnType<typeof macServisi>, 'doluSaatler' | 'takvim' | 'etkilenen' | 'kortDegistir' | 'yaklasan' | 'bekleyenMacKortu' | 'oyuncuMaclari'>; /** Oynanıp sonuçlanan maçlar, oynanış sırasıyla; telefon verilirse yalnızca o oyuncuların maçları. */ oynananlar(telefon?: string | string[]): Promise<OynananTurnuvaMaci[]>; /** Yeniden eskiye. */ dereceler(telefon: string): Promise<TurnuvaDerecesi[]> } {
   const turnuvalar = koleksiyon<Turnuva>(depo, 'turnuva');
   const basvurular = koleksiyon<Basvuru>(depo, 'turnuvakayit');
-  const kayitlari = async (id: string) => (await basvurular.hepsi()).filter((b) => b.turnuvaId === id);
+  const kayitlari = async (id: string) => (await basvurular.hepsi({ turnuvaId: id })).filter((b) => b.turnuvaId === id);
 
   const mac = macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku: turnuvalar.oku, turnuvaYaz: turnuvalar.yaz, turnuvalar: turnuvalar.hepsi, kayitlari, basvuruYaz: basvurular.yaz, mesgulSaatler });
 
@@ -103,15 +103,21 @@ export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulS
     await basvurular.yaz({ ...b, musaitlik: m });
   };
 
-  const oynananlar = async (telefon?: string): Promise<OynananTurnuvaMaci[]> => {
-    const [liste, kayitlar] = await Promise.all([turnuvalar.hepsi(), basvurular.hepsi()]);
+  /** Turnuvalar ve bütün kayıtları. */
+  const kayitlariyla = async (ipucu?: Ipucu): Promise<[Turnuva[], Basvuru[]]> => {
+    const liste = await turnuvalar.hepsi(ipucu);
+    return [liste, liste.length > 0 ? await basvurular.hepsi({ turnuvaId: liste.map((t) => t.id) }) : []];
+  };
+  const oynananlar = async (telefon?: string | string[]): Promise<OynananTurnuvaMaci[]> => {
+    const kisiler = telefon === undefined ? null : [telefon].flat();
+    const [liste, kayitlar] = await kayitlariyla(kisiler ? { kisi: kisiler } : undefined);
     const kayit = new Map(kayitlar.map((b) => [b.id, b]));
-    const ilgili = liste.filter((t) => t.program === 'yayinda' && (!telefon || kayitlar.some((b) => b.turnuvaId === t.id && b.telefon === telefon)));
+    const ilgili = liste.filter((t) => t.program === 'yayinda' && (!kisiler || kayitlar.some((b) => b.turnuvaId === t.id && kisiler.includes(b.telefon))));
     const sonuc = await Promise.all(ilgili.map(async (t) => {
       const [tesis, maclar] = await Promise.all([tesisler().tesis(t.tesisId), mac.maclari(t.id)]);
       return maclar.flatMap((m): OynananTurnuvaMaci[] => {
         const [a, b] = m.oyuncular.map((id) => (id === null ? undefined : kayit.get(id)));
-        if (!m.sonuc || m.sonuc.hukmen || !m.yer || !a || !b || (telefon && a.telefon !== telefon && b.telefon !== telefon)) return [];
+        if (!m.sonuc || m.sonuc.hukmen || !m.yer || !a || !b || (kisiler && !kisiler.includes(a.telefon) && !kisiler.includes(b.telefon))) return [];
         return [{ mac: m, turnuva: t, tesisAd: tesis?.ad ?? 'Tesis', taraflar: [a, b] }];
       });
     }));
@@ -119,7 +125,7 @@ export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulS
   };
 
   const dereceler = async (telefon: string): Promise<TurnuvaDerecesi[]> => {
-    const [liste, kayitlar] = await Promise.all([turnuvalar.hepsi(), basvurular.hepsi()]);
+    const [liste, kayitlar] = await kayitlariyla({ kisi: telefon });
     const sonuc = await Promise.all(liste.filter((t) => t.program === 'yayinda' && !t.iptal).map(async (t) => {
       const benim = kayitlar.filter((b) => b.turnuvaId === t.id && b.telefon === telefon);
       if (benim.length === 0) return [];
@@ -133,11 +139,12 @@ export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulS
   };
 
   return {
+    maclari: mac.maclari,
     oynananlar,
     dereceler,
     oyuncu: {
       async listele(telefon) {
-        const [liste, kayitlar] = await Promise.all([turnuvalar.hepsi(), basvurular.hepsi()]);
+        const [liste, kayitlar] = await kayitlariyla();
         return (await Promise.all(liste.map((t) => gorunum(t, telefon, kayitlar)))).filter((x) => x !== null).sort((a, b) => a.turnuva.bas.localeCompare(b.turnuva.bas));
       },
       async getir(telefon, id) {
@@ -175,7 +182,7 @@ export function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulS
     },
     panel: {
       async listele(tesisId) {
-        const [liste, kayitlar] = await Promise.all([turnuvalar.hepsi(), basvurular.hepsi()]);
+        const [liste, kayitlar] = await kayitlariyla({ tesisId });
         return Promise.all(liste.filter((t) => t.tesisId === tesisId).reverse().map(async (t) => ({ turnuva: t, basvurular: kayitlar.filter((b) => b.turnuvaId === t.id), maclar: await mac.maclari(t.id) })));
       },
       async getir(tesisId, id) {

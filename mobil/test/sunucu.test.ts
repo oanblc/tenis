@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { sahteKoleksiyon, sahteSosyal } from '../../api/sahteKoleksiyon.js';
 import { tesisIslemleri } from '../../api/tesis.js';
 import { derle } from '../ortak-derle.mjs';
+import type { AniGorunumu, MacAnilari } from '../src/ani/kurallar';
+import { aniServisiKur } from '../src/ani/sunucuServisi';
 import { GirisHatasi } from '../src/giris/servis';
 import { ornekRezervasyon } from '../src/rezervasyon/ornekServis';
 import { birlesikServisler } from '../src/sunucu/birlesik';
@@ -12,6 +14,7 @@ import { sunucuIstemcisi } from '../src/sunucu/istemci';
 import { sunucuda } from '../src/sunucu/kimlik';
 import { ORNEK_TESISLER, ornekServis } from '../src/tesis/ornekServis';
 import type { TesisServisi, YeniTesis } from '../src/tesis/tipler';
+import { VARSAYILAN } from '../src/turnuva/kurallar';
 
 const SAHIP = { telefon: '5000000001', ad: 'Selin Ak' };
 const OYUNCU = { telefon: '5000000002', ad: 'Ada Ak' };
@@ -34,6 +37,10 @@ async function kur() {
     const yerel = ornek ? ornekRezervasyon({ oku: async (a) => m.get(a) ?? null, yaz: async (a, d) => void m.set(a, d) }, () => tesis, simdi, () => 0.5, async (no) => void sms.push(no)) : null;
     const istemci = {
       acik: async () => kisi !== null,
+      async canli<T>(yol: string): Promise<T | null> {
+        if (!durum.bagli) throw new GirisHatasi('baglanti', 'bağlantı yok');
+        return JSON.parse(JSON.stringify(yol === '/canli' ? await api.canli.liste() : await api.canli.turnuva(yol.split('/').at(-1)!)));
+      },
       async islem<T>(ad: string, ...args: unknown[]): Promise<T> {
         if (!durum.bagli) throw new GirisHatasi('baglanti', 'bağlantı yok');
         const sonuc = JSON.parse(JSON.stringify(await api.islem(kisi, ad, JSON.parse(JSON.stringify(args)))));
@@ -80,6 +87,67 @@ test('rezervasyon iki telefon arasında sunucu üzerinden ilerler, bildirimleri 
   assert.equal((await oyuncu.rezervasyon.getir(OYUNCU.telefon, r.id))?.kayit, 'iptal');
   assert.equal((await oyuncu.bildirim.liste(`o_${OYUNCU.telefon}`)).filter((b) => b.yol === `/rezervasyon/${r.id}`).length, 2);
   assert.deepEqual(sms, [], 'sunucudaki rezervasyonun SMS’ini telefon göndermez');
+});
+
+test('ders, turnuva ve yayınlanan skor iki telefon arasında sunucudan ilerler', async () => {
+  const { id, sahip, telefon } = await kur();
+  const HOCA = { telefon: '5000000003', ad: 'Kerem Usta' };
+  const [oyuncu, hoca] = [telefon(OYUNCU), telefon(HOCA)];
+  await sahip.panel.antrenorKaydet(id, { ad: HOCA.ad, telefon: HOCA.telefon });
+  const [a] = await sahip.panel.antrenorler(id);
+  await sahip.panel.ayarKaydet(id, { paketler: [{ ders: 5, fiyat: 4000 }] });
+  const p = await oyuncu.ders.talepEt(OYUNCU, { tesisId: id, ders: 5, antrenorId: a.id });
+  await sahip.dersPanel.tanimla(id, p.id, a.id, 'Nakit');
+  const [ilk] = await oyuncu.ders.uygunSaatler(OYUNCU.telefon, p.id, GUN);
+  const ders = await oyuncu.ders.dersAyir(OYUNCU.telefon, p.id, GUN, ilk.saat);
+  assert.ok((await hoca.antrenor.program(HOCA.telefon)).some((x) => x.id === ders.id));
+  await hoca.antrenor.izinEkle(HOCA.telefon, { bas: '2026-12-31', bit: '2026-12-31' });
+  assert.equal((await hoca.antrenor.izinler(HOCA.telefon)).length, 1);
+  assert.equal(await oyuncu.ders.antrenorNotu(OYUNCU.telefon, ders.id), null);
+
+  const t = await sahip.turnuva.panel.kaydet(id, null, { ...VARSAYILAN, ad: 'Deneme Kupası', sonKayit: GUN, bas: '2026-12-30', bit: '2027-01-05', kategoriler: [{ id: 'a', ad: 'A', grup: 1 }] });
+  assert.ok((await oyuncu.turnuva.oyuncu.listele(OYUNCU.telefon)).some((x) => x.turnuva.id === t));
+  assert.equal((await oyuncu.yayin.turnuva(t))?.ad, 'Deneme Kupası');
+  const m = await oyuncu.mac.serbestBaslat(OYUNCU, { rakip: 'Can Er', format: 'kisa', ilkServis: 0, yer: '' });
+  await oyuncu.mac.yayinla(OYUNCU.telefon, m, true);
+  assert.deepEqual((await telefon(null).yayin.liste()).maclar.find((x) => x.id === m)?.oyuncular, ['Ada A.', 'Rakip oyuncu']);
+  oyuncu.durum.bagli = false;
+  await assert.rejects(oyuncu.yayin.liste(), { tur: 'baglanti' });
+});
+
+test('anı sunucuya yüklenir, bağlantı kesilirse telefonda bekler ve sonra gönderilir', async () => {
+  const yerelAnilar: AniGorunumu[] = [];
+  const uzak: AniGorunumu[] = [];
+  const gorunum = (id: string, dosya: string): AniGorunumu => ({ id, tur: 'foto', dosya, zaman: yerelAnilar.length + uzak.length, cekenAd: 'Ada Ak' }) as AniGorunumu;
+  const mac = (anilar: AniGorunumu[]) => ({ macId: 's-1', gun: GUN, saat: 10, tesisAd: '', oyuncular: ['Ada', 'Can'], skor: '', oyuncu: true, kalan: 5, anilar: [...anilar] }) as unknown as MacAnilari;
+  let bagli = false;
+  let bekleyen: string[] = [];
+  const silinen: string[] = [];
+  const s = aniServisiKur({
+    istemci: {
+      acik: async () => true, canli: async () => null,
+      async islem<T>(ad: string, ...args: unknown[]): Promise<T> {
+        if (ad === 'ani.baslat') return { id: 'y1', yukle: 'https://x', basliklar: {} } as T;
+        if (ad === 'ani.tamamla') { uzak.push(gorunum(`s-ani${uzak.length}`, 'https://d')); return uzak.at(-1)!.id as T; }
+        return (ad === 'ani.liste' ? [mac(uzak)] : ad === 'ani.mac' ? mac(uzak) : null) as T;
+      },
+    },
+    yerel: {
+      mac: async () => mac(yerelAnilar), liste: async () => (yerelAnilar.length > 0 ? [mac(yerelAnilar)] : []),
+      ekle: async (_k, _m, a) => { yerelAnilar.push(gorunum(`yerel${yerelAnilar.length}`, a.dosya)); return yerelAnilar.at(-1)!.id; },
+      sil: async (_t, id) => void yerelAnilar.splice(yerelAnilar.findIndex((x) => x.id === id), 1),
+    },
+    dosyalar: { bilgi: () => ({ dosyaTuru: 'image/jpeg', boyut: 3 }), gonder: async () => { if (!bagli) throw new GirisHatasi('baglanti', 'yok'); }, sil: (d) => void silinen.push(d) },
+    bekleyenler: { oku: async () => bekleyen, yaz: async (x) => void (bekleyen = x) },
+  });
+  await s.ekle(OYUNCU, 's-1', { tur: 'foto', dosya: 'a.jpg' });
+  assert.deepEqual([bekleyen, yerelAnilar.length, uzak.length], [['yerel0'], 1, 0]);
+  assert.equal((await s.liste(OYUNCU.telefon))[0].anilar.length, 1);
+  bagli = true;
+  assert.equal((await s.mac(OYUNCU.telefon, 's-1'))?.anilar.length, 1, 'aynı çekim iki kez görünmez');
+  assert.deepEqual([bekleyen, yerelAnilar.length, uzak.length], [[], 0, 1]);
+  await s.ekle(OYUNCU, 's-1', { tur: 'foto', dosya: 'b.jpg' });
+  assert.deepEqual([uzak.length, silinen], [2, ['b.jpg']]);
 });
 
 test('örnek tesisteki işlem telefonda kalır', async () => {

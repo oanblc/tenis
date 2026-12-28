@@ -7,7 +7,7 @@ import { FlatList, Image, StyleSheet, Text, View, useWindowDimensions } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KoyuDugme } from '@/ani/KoyuDugme';
-import { aniYolu } from '@/ani/dosya';
+import { aniIndir, aniYolu } from '@/ani/dosya';
 import type { AniGorunumu } from '@/ani/kurallar';
 import { useOturum } from '@/giris/oturum';
 import { useIslem } from '@/rezervasyon/islem';
@@ -46,7 +46,7 @@ function Gezinti({ anilar, ilk, telefon, tazele }: { anilar: AniGorunumu[]; ilk:
   const paylas = () =>
     calistir(async () => {
       if (!(await Sharing.isAvailableAsync())) throw new RezervasyonHatasi('degistirilemez', 'Bu cihazda paylaşım özelliği kullanılamamaktadır.');
-      await Sharing.shareAsync(aniYolu(ani.dosya), { mimeType: ani.tur === 'foto' ? 'image/jpeg' : 'video/mp4', dialogTitle: 'Anıyı paylaş' });
+      await Sharing.shareAsync(await aniIndir(ani.dosya, `${ani.id}.${ani.tur === 'foto' ? 'jpg' : 'mp4'}`), { mimeType: ani.tur === 'foto' ? 'image/jpeg' : 'video/mp4', dialogTitle: 'Anıyı paylaş' });
     });
   const sil = () =>
     calistir(async () => {

@@ -353,6 +353,12 @@ function bilgiHatasi(b) {
   if (b.iletisimTelefon && !tesisTelefonuGecerli(b.iletisimTelefon)) return "İletişim telefonu alan koduyla birlikte, geçerli bir numara olmalıdır.";
   return null;
 }
+function antrenorHatasi(liste) {
+  if (!liste.every((a) => adGecerli(a.ad))) return "Antrenörün adı ve soyadı birlikte belirtilmelidir.";
+  if (!liste.every((a) => telefonGecerli(a.telefon))) return "Antrenör için geçerli bir cep telefonu numarası girilmelidir.";
+  if (new Set(liste.map((a) => a.telefon)).size < liste.length) return "Bu cep telefonu numarası başka bir antrenöre tanımlıdır.";
+  return null;
+}
 var kayitAcilabilir = (t2, gun, saat, ms) => saat >= t2.acilis && saat < t2.kapanis && ms < baslangicMs(gun, saat + 1);
 var kayitSaatleri = (t2, kortId, gun, dolu, ms) => Array.from({ length: t2.kapanis - t2.acilis }, (_, i) => t2.acilis + i).filter((x) => kayitAcilabilir(t2, gun, x, ms) && !dolu[kortId]?.includes(x));
 
@@ -500,9 +506,13 @@ function birGunOnce(bas) {
 var sonYaz = (ms) => `${gunParcala(trSimdi(ms).gun).kisaTarih} ${saatDakika(ms)}`;
 
 // src/bildirim/degisiklikMetni.ts
+function paketIptalMetni(p) {
+  const metin = BILDIRIM.paketIptal.yaz({ tesis: p.tesisAd, ders: p.ders })[1];
+  return metin.startsWith(p.tesisAd) ? metin : `${p.tesisAd}: ${metin}`;
+}
 function degisiklikMetni(eski, yeni) {
   const an = anYaz(yeni.gun, yeni.saat);
-  const metin = yeni.kayit === "iptal" && eski.kayit !== "iptal" && yeni.iptalEden === "tesis" ? BILDIRIM.rezIptal.yaz({ an, nedeniyle: yeni.iptalNedeni && NEDENIYLE[yeni.iptalNedeni] })[1] : yeni.tasima && eski.kortId !== yeni.kortId ? BILDIRIM.rezKort.yaz({ an, nedeniyle: NEDENIYLE[yeni.tasima.neden], kort: yeni.kortAd, ders: false })[1] : yeni.kisaltma && !eski.kisaltma ? BILDIRIM.rezKisa.yaz({ kort: yeni.kortAd, nedeniyle: NEDENIYLE[yeni.kisaltma.neden], aralik: aralikYaz(yeni.saat, bitisi(yeni)) })[1] : null;
+  const metin = yeni.kayit === "iptal" && eski.kayit !== "iptal" && yeni.iptalEden === "tesis" ? yeni.ders && !yeni.iptalNedeni ? BILDIRIM.dersIptal.yaz({ an })[1] : BILDIRIM.rezIptal.yaz({ an, nedeniyle: yeni.iptalNedeni && NEDENIYLE[yeni.iptalNedeni] })[1] : yeni.tasima && eski.kortId !== yeni.kortId ? BILDIRIM.rezKort.yaz({ an, nedeniyle: NEDENIYLE[yeni.tasima.neden], kort: yeni.kortAd, ders: Boolean(yeni.ders) })[1] : yeni.kisaltma && !eski.kisaltma ? BILDIRIM.rezKisa.yaz({ kort: yeni.kortAd, nedeniyle: NEDENIYLE[yeni.kisaltma.neden], aralik: aralikYaz(yeni.saat, bitisi(yeni)) })[1] : null;
   return metin && (metin.startsWith(yeni.tesisAd) ? metin : `${yeni.tesisAd}: ${metin}`);
 }
 
@@ -802,6 +812,7 @@ function ornekDavet({ depo, simdi, rastgele, sirayla, rezler }) {
 }
 
 // src/ders/kurallar.ts
+var NOT_SINIRI = 500;
 var dersDustu = (r) => Boolean(r.ders && !r.ders.iade && (r.ders.katilim || r.ders.gecIptal));
 var katilimBekler = (r, ms) => Boolean(r.ders && !r.ders.katilim && r.kayit === "onayli" && ms >= baslangicMs(r.gun, r.saat));
 function say(p, dersler) {
@@ -818,6 +829,14 @@ function paketDurumu({ paket, sayim }, ms) {
 }
 
 // src/mac/kurallar.ts
+var FORMATLAR = [
+  { deger: "dokuz", ad: "9'luk set", not: "9 oyuna 2 farkla ulaşan kazanır. 8-8'de tie-break oynanır." },
+  { deger: "kisa", ad: "Kısa set", not: "4 oyuna 2 farkla ulaşan kazanır. 4-4'te tie-break oynanır." },
+  { deger: "tek-set", ad: "Tek set", not: "6 oyuna 2 farkla ulaşan kazanır. 6-6'da tie-break oynanır." },
+  { deger: "uc-set", ad: "2 set", not: "İki set kazanan maçı kazanır. Setlerde 1-1 eşitlikte üçüncü set oynanır." },
+  { deger: "serbest", ad: "Serbest", not: "Oyunlar siz maçı bitirene kadar sayılır." }
+];
+var formatAdi = (f) => FORMATLAR.find((x) => x.deger === f).ad;
 var KURAL = {
   kisa: { hedef: 4, esit: 4, set: 1 },
   dokuz: { hedef: 9, esit: 8, set: 1 },
@@ -905,6 +924,217 @@ function koleksiyon(depo, ad) {
   };
 }
 
+// src/rakip/kurallar.ts
+var SEVIYELER = [
+  { deger: 1, ad: "Başlangıç", not: "Temel vuruşları ve kuralları öğreniyorum" },
+  { deger: 2, ad: "Gelişen", not: "Sayı oynayabiliyorum" },
+  { deger: 3, ad: "Orta", not: "Düzenli olarak maç yapıyorum" },
+  { deger: 4, ad: "İleri", not: "Turnuva düzeyinde oynuyorum" },
+  { deger: 5, ad: "Lisanslı", not: "Lisanslıyım veya lisanslı oynadım" }
+];
+var profilAcik = (p) => p.gorunur && p.yonetim?.tur !== "kapali";
+var EN_UZUN_TANITIM = 160;
+var EN_UZUN_MESAJ = 120;
+var profilIli = (p) => p.sehir ?? "İstanbul";
+function profilHatasi(p) {
+  if (!SEVIYELER.some((s) => s.deger === p.seviye)) return "Oyun seviyenizi seçiniz.";
+  if (!ilBul(profilIli(p))) return "Lütfen geçerli bir il adı giriniz.";
+  if (p.semtler.length === 0) return "Oynayabileceğiniz en az bir ilçe seçiniz.";
+  if (p.vakitler.length === 0) return "Uygun olduğunuz en az bir zaman seçiniz.";
+  if (p.tanitim.trim().length > EN_UZUN_TANITIM) return `Tanıtım yazısı en fazla ${EN_UZUN_TANITIM} karakter olabilir.`;
+  return null;
+}
+function kisaAd(ad) {
+  const k = ad.trim().split(/\s+/);
+  return k.length < 2 ? ad : `${k.slice(0, -1).join(" ")} ${k.at(-1)[0].toLocaleUpperCase("tr")}.`;
+}
+var SAAT_MS2 = 36e5;
+var EN_ERKEN_SAAT = 3;
+var SON_YANIT_SAAT = 2;
+var YANIT_SURESI_SAAT = 24;
+var EN_COK_TEKLIF = 3;
+var teklifSonu = (gun, saat, ms) => Math.min(ms + YANIT_SURESI_SAAT * SAAT_MS2, baslangicMs(gun, saat) - SON_YANIT_SAAT * SAAT_MS2);
+var teklifEdilebilir = (gun, saat, ms) => ms <= baslangicMs(gun, saat) - EN_ERKEN_SAAT * SAAT_MS2;
+var teklifDurumu = (t2, ms) => t2.durum === "bekliyor" && ms >= t2.sonYanit ? "suresi-doldu" : t2.durum;
+var GIDEN = "Rakibiniz teklifi kabul etmiştir; ancak";
+var DOLU_METNI = {
+  dolu: { gelen: "Teklif edilen saat, siz kabul etmeden önce dolmuştur.", giden: `${GIDEN} seçilen saat bu sırada dolmuştur.`, bildirim: "Seçilen saat bu sırada dolmuştur." },
+  sinir: { gelen: "Rakibiniz bu tesisteki rezervasyon sınırına ulaşmıştır.", giden: `${GIDEN} bu tesisteki rezervasyon sınırınıza ulaştığınız için kort ayrılamamıştır.`, bildirim: "Bu tesisteki rezervasyon sınırınıza ulaşmış bulunmaktasınız." },
+  ucret: { gelen: "Tesis, teklif gönderildikten sonra ücretini değiştirmiştir.", giden: `${GIDEN} tesis bu sırada ücretini değiştirmiştir.`, bildirim: "Tesis bu sırada ücretini değiştirmiştir." },
+  kural: { gelen: "Tesisin rezervasyon koşulları, teklif gönderildikten sonra değişmiştir.", giden: `${GIDEN} tesisin rezervasyon koşulları bu sırada değişmiştir.`, bildirim: "Tesisin rezervasyon koşulları bu sırada değişmiştir." },
+  cakisma: { gelen: "Rakibinizin aynı saatte başka bir kaydı bulunmaktadır.", giden: `${GIDEN} aynı saatte başka bir kaydınız bulunduğu için kort ayrılmamıştır.`, bildirim: "Aynı saatte başka bir kaydınız bulunmaktadır." }
+};
+
+// src/ders/saatler.ts
+var HAFTA = [1, 2, 3, 4, 5, 6, 0];
+var GUN_ADI = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+function saatHatasi(h) {
+  const tam = (n) => Number.isInteger(n) && n >= 0 && n <= 24;
+  if (h.length !== 7 || !h.every((a) => a === null || tam(a.bas) && tam(a.bit))) return "Çalışma saatleri geçersizdir.";
+  const ters = HAFTA.find((g) => h[g] && h[g].bas >= h[g].bit);
+  return ters === void 0 ? null : `${GUN_ADI[ters]} günü için bitiş saati başlangıç saatinden sonra olmalıdır.`;
+}
+function calisiyor(h, gun, saat) {
+  if (!h) return true;
+  const a = h[(/* @__PURE__ */ new Date(`${gun}T00:00:00Z`)).getUTCDay()];
+  return Boolean(a && saat >= a.bas && saat < a.bit);
+}
+
+// src/turnuva/kurallar.ts
+var SECENEK = {
+  grup: [1, 2, 4, 8],
+  grupKisi: [3, 4, 5],
+  cikan: [1, 2],
+  erteleme: [0, 1, 2, 3],
+  ertelemeSaat: [2, 6, 12, 24, 48],
+  varisDakika: [0, 5, 10, 15, 20, 30],
+  beklemeDakika: [0, 5, 10, 15, 20, 30]
+};
+var EN_COK_GUN = 60;
+var EN_COK_KATEGORI = 8;
+var EK_KURAL_SINIRI = 450;
+var kontenjan = (t2, k) => k.grup * t2.grupKisi;
+var macSaati = (f) => f === "uc-set" ? 2 : 1;
+function turnuvaDurumu(t2, ms, maclar = []) {
+  const { gun } = trSimdi(ms);
+  if (t2.iptal) return "iptal";
+  if (gun <= t2.sonKayit && !t2.program) return "kayit";
+  if (gun < t2.bas) return "hazirlik";
+  return gun <= t2.bit || t2.program === "yayinda" && !oynandi(t2, maclar) ? "devam" : "bitti";
+}
+var oynandi = (t2, maclar) => maclar.every((m) => m.sonuc) && t2.kategoriler.every((k) => {
+  const l = maclar.filter((m) => m.kategoriId === k.id);
+  return l.length === 0 || l.some((m) => m.tur > 0);
+});
+var sonlandirilabilir = (t2, ms, maclar) => !t2.iptal && (t2.program !== "yayinda" || turnuvaDurumu(t2, ms, maclar) !== "bitti");
+var TURNUVA_DURUM_ADI = { kayit: "Kayıtlar açık", hazirlik: "Kayıtlar kapandı", devam: "Devam ediyor", bitti: "Sona erdi", iptal: "İptal edildi" };
+var baslamadi = (t2, ms) => ["kayit", "hazirlik"].includes(turnuvaDurumu(t2, ms));
+var kayitlarAcik = (t2, ms) => !t2.program && !["bitti", "iptal"].includes(turnuvaDurumu(t2, ms));
+var kategoriEtiketi = (ad) => ad.length <= 2 ? `${ad} kategorisi` : ad;
+var tarihYaz = (t2) => t2.bas === t2.bit ? gunParcala(t2.bas).kisaTarih : `${gunParcala(t2.bas).kisaTarih} - ${gunParcala(t2.bit).kisaTarih}`;
+var musait = (m, gun, saat) => !m.kapaliGunler.includes(gun) && calisiyor(m.hafta, gun, saat);
+var turnuvaGunleri = (t2) => {
+  const gunler = [];
+  for (let g = t2.bas; g <= t2.bit && gunler.length <= EN_COK_GUN; g = gunEkle(g, 1)) gunler.push(g);
+  return gunler;
+};
+function musaitSaat(t2, m) {
+  return turnuvaGunleri(t2).reduce((n, g) => n + Array.from({ length: 24 }, (_, s) => s).filter((s) => musait(m, g, s)).length, 0);
+}
+function musaitlikHatasi(t2, m) {
+  if (saatHatasi(m.hafta)) return saatHatasi(m.hafta);
+  const enAz = t2.grupKisi - 1;
+  return musaitSaat(t2, m) < enAz ? `Turnuva tarihlerinde en az ${enAz} uygun saat belirtilmelidir.` : null;
+}
+var etkin = (b) => b.durum === "bekliyor" || b.durum === "onayli" || b.durum === "yedek";
+var tamsayi = (n, enAz, enCok) => Number.isInteger(n) && n >= enAz && n <= enCok;
+function turnuvaHatasi(t2, ms, eski) {
+  const bugun = trSimdi(ms).gun;
+  if (t2.ad.trim().length < 3 || t2.ad.trim().length > 60) return "Turnuva adı 3 ile 60 karakter arasında olmalıdır.";
+  if (t2.bit < t2.bas) return "Bitiş tarihi başlangıç tarihinden önce olamaz.";
+  if (t2.bas <= bugun) return "Turnuva en erken yarın başlayabilir.";
+  if (t2.bit > gunEkle(t2.bas, EN_COK_GUN - 1)) return `Turnuva en fazla ${EN_COK_GUN} gün sürebilir.`;
+  if (t2.sonKayit >= t2.bas) return "Son kayıt günü, turnuvanın başlangıcından önce olmalıdır.";
+  if (t2.sonKayit < bugun && t2.sonKayit !== eski?.sonKayit) return "Son kayıt günü geçmiş bir tarih olamaz.";
+  if (t2.kategoriler.length === 0) return "En az bir kategori belirlenmelidir.";
+  if (t2.kategoriler.length > EN_COK_KATEGORI) return `En fazla ${EN_COK_KATEGORI} kategori belirlenebilir.`;
+  if (t2.kategoriler.some((k) => k.ad.trim() === "" || k.ad.length > 30)) return "Kategori adı 1 ile 30 karakter arasında olmalıdır.";
+  if (new Set(t2.kategoriler.map((k) => k.ad.trim().toLocaleLowerCase("tr"))).size < t2.kategoriler.length) return "Aynı ada sahip birden fazla kategori belirlenemez.";
+  if (!t2.kategoriler.every((k) => SECENEK.grup.includes(k.grup)) || !SECENEK.grupKisi.includes(t2.grupKisi) || !SECENEK.cikan.includes(t2.cikan)) return "Grup bilgileri geçersizdir.";
+  if (t2.kategoriler.some((k) => k.grup * t2.cikan < 2)) return "Tek gruplu kategoride elemelere en az 2 oyuncu kalmalıdır.";
+  if (![t2.grupErteleme, t2.elemeErteleme].every((n) => tamsayi(n, 0, 3)) || ![t2.ertelemeSaat, t2.varisDakika, t2.beklemeDakika].every((n) => tamsayi(n, 0, 60))) return "Erteleme ve geliş kuralları geçersizdir.";
+  if (!tamsayi(t2.ucret, 0, 1e6)) return "Katılım ücreti geçerli bir tutar olmalıdır.";
+  if (t2.ekKural.length > EK_KURAL_SINIRI) return `Ek kurallar en fazla ${EK_KURAL_SINIRI} karakter olabilir.`;
+  return null;
+}
+var KILITLI = ["kategoriler", "grupKisi", "cikan", "grupBicimi", "elemeBicimi", "grupErteleme", "elemeErteleme", "ertelemeSaat", "varisDakika", "beklemeDakika", "ucret"];
+var kilitliDegisti = (eski, yeni) => KILITLI.some((a) => JSON.stringify(eski[a]) !== JSON.stringify(yeni[a])) || Boolean(yeni.webde && !eski.webde);
+function oyuncuHatasi(k) {
+  if (!adGecerli(k.ad)) return "Oyuncunun adı ve soyadı birlikte belirtilmelidir.";
+  return k.telefon === "" || telefonGecerli(k.telefon) ? null : "Geçerli bir cep telefonu numarası girilmelidir.";
+}
+
+// src/giris/hesap.ts
+var SILINEN_AD = "Silinmiş hesap";
+var hata2 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, rakip, turnuva, takip, dosyaSil }) {
+  const rezler = koleksiyon(depo, "rez2");
+  const paketler = koleksiyon(depo, "paket");
+  const basvurular = koleksiyon(depo, "turnuvakayit");
+  const maclar = koleksiyon(depo, "mac");
+  const profiller = koleksiyon(depo, "profil");
+  const teklifler = koleksiyon(depo, "teklif");
+  const sikayetler = koleksiyon(depo, "sikayet");
+  const json = async (anahtar2) => JSON.parse(await depo.oku(anahtar2) || "null");
+  const yaz = (anahtar2, deger) => depo.yaz(anahtar2, JSON.stringify(deger));
+  async function isle(telefon, yeni, hepsi) {
+    const ms = simdi();
+    const degis = (k) => k.telefon === telefon ? { ...k, ...yeni } : k;
+    for (const r of await rezler.hepsi({ kisi: telefon })) {
+      if (!hepsi && !acik(r, ms)) continue;
+      if (r.telefon === telefon) await rezler.yaz({ ...r, ...yeni });
+      if (hepsi && r.ders && r.telefon === telefon) await depo.yaz(`dersnotu_${r.id}`, "null");
+      const d = await json(`davet_${r.id}`);
+      if (d?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`davet_${r.id}`, { ...d, oyuncular: d.oyuncular.map(degis) });
+      const s = await json(`sirali_${r.id}`);
+      if (s?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`sirali_${r.id}`, { ...s, oyuncular: s.oyuncular.map(degis) });
+    }
+    for (const p of await paketler.hepsi({ kisi: telefon })) if (p.telefon === telefon && (hepsi || p.kayit === "aktif" || p.kayit === "talep")) await paketler.yaz({ ...p, ...yeni, ...hepsi && p.kayit === "aktif" ? { kayit: "iptal" } : {} });
+    for (const b of await basvurular.hepsi({ kisi: telefon })) if (b.telefon === telefon && (hepsi || etkin(b))) await basvurular.yaz({ ...b, ...yeni });
+    for (const t2 of await teklifler.hepsi({ kisi: telefon })) if ((t2.gonderen.telefon === telefon || t2.alan.telefon === telefon) && (hepsi || teklifDurumu(t2, ms) === "bekliyor")) await teklifler.yaz({ ...t2, gonderen: degis(t2.gonderen), alan: degis(t2.alan), ...hepsi ? { mesaj: "" } : {} });
+    for (const s of await sikayetler.hepsi({ kisi: telefon })) if ((s.sikayetci.telefon === telefon || s.edilen.telefon === telefon) && (hepsi || !s.karar)) await sikayetler.yaz({ ...s, sikayetci: degis(s.sikayetci), edilen: degis(s.edilen), ...hepsi && s.edilen.telefon === telefon ? { tanitim: "" } : {} });
+    for (const p of await profiller.hepsi({ kisi: telefon })) {
+      if (p.telefon !== telefon) continue;
+      if (!hepsi) await profiller.yaz({ ...p, ...yeni });
+      else if (p.yonetim?.tur === "kapali") await profiller.yaz({ id: p.id, telefon, ad: yeni.ad, seviye: p.seviye, semtler: [], vakitler: [], tanitim: "", gorunur: false, yonetim: p.yonetim });
+      else await profiller.sil(p.id);
+    }
+    if (!hepsi) return;
+    const no = (t2) => t2 === telefon ? void 0 : t2;
+    for (const m of await maclar.hepsi({ kisi: telefon })) {
+      const katilan = await json(`mackatilan_${m.id}`) ?? [];
+      if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
+      const rakip2 = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
+      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip: rakip2, ...m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}, rakipTelefon: no(m.rakipTelefon) ?? void 0, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? void 0, ...m.yayin ? { yayin: m.yayin.filter((t2) => t2 !== telefon) } : {} });
+    }
+    const anilar = koleksiyon(depo, "ani");
+    for (const a of await anilar.hepsi({ kisi: telefon })) {
+      if (a.ceken.telefon !== telefon) continue;
+      await anilar.sil(a.id);
+      dosyaSil(a.dosya);
+    }
+    const takipler = koleksiyon(depo, "takip");
+    for (const t2 of await takipler.hepsi({ kisi: telefon })) if (t2.telefon === telefon) await takipler.sil(t2.id);
+    const kutu = koleksiyon(depo, `bil_o_${telefon}`);
+    for (const b of await kutu.hepsi()) await kutu.sil(b.id);
+    await depo.yaz(`bilayar_${telefon}`, "null");
+  }
+  return {
+    adDegistir: (telefon, ad) => sirayla(async () => {
+      if (!adGecerli(ad)) throw new RezervasyonHatasi("gecersiz", "Adınızı ve soyadınızı birlikte belirtiniz.");
+      await isle(telefon, { telefon, ad: adSade(ad) }, false);
+    }),
+    async sil(telefon) {
+      const rol = await roller(telefon);
+      if (rol.tesisId) throw hata2("Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.");
+      if (rol.antrenor) throw hata2("Antrenör olarak tanımlısınız. Hesabınızın silinebilmesi için tesisin sizi antrenör listesinden çıkarması gerekmektedir.");
+      if (rol.yonetici) throw hata2("Platform yöneticisi hesabı uygulamadan silinemez.");
+      const ms = simdi();
+      const kayitlar = (await oyuncu.listele(telefon)).filter((r) => acik(r, ms));
+      if (kayitlar.some((r) => musteriIptali(r, ms) === "kapali")) throw hata2("İptal süresi geçmiş bir rezervasyonunuz bulunmaktadır. Hesabınızı bu rezervasyon tamamlandıktan sonra silebilirsiniz.");
+      const turnuvalar = (await turnuva.listele(telefon)).filter((x) => x.kendi && etkin(x.kendi) && !["bitti", "iptal"].includes(turnuvaDurumu(x.turnuva, ms, x.maclar)));
+      if (turnuvalar.some(({ turnuva: t2 }) => t2.program === "taslak" || !t2.program && !baslamadi(t2, ms))) throw hata2("Kayıtlı olduğunuz turnuvanın maç programı hazırlanmaktadır. Hesabınızı program yayımlandıktan sonra silebilirsiniz.");
+      for (const x of turnuvalar) await turnuva.cekil(telefon, x.turnuva.id);
+      for (const r of kayitlar) await oyuncu.iptal(telefon, r.id);
+      for (const { paket } of await ders.paketler(telefon)) if (paket.kayit === "talep") await ders.talebiGeriCek(telefon, paket.id);
+      for (const r of await davet.listele(telefon)) if (acik(r, ms)) await davet.ayril(telefon, r.id);
+      for (const t2 of await rakip.teklifler(telefon)) if (teklifDurumu(t2, ms) === "bekliyor") await (t2.gelen ? rakip.yanitla(telefon, t2.id, "ret") : rakip.geriCek(telefon, t2.id));
+      for (const t2 of await takip.listele(telefon)) await takip.birak(telefon, t2.id);
+      await sirayla(() => isle(telefon, { telefon: "", ad: SILINEN_AD }, true));
+    }
+  };
+}
+
 // src/mac/sirali.ts
 var EN_AZ_OYUNCU = 3;
 function galip(m) {
@@ -959,11 +1189,331 @@ function tablo(oyuncular, maclar) {
   }).sort((a, b) => b.galibiyet - a.galibiyet || b.oyunFarki - a.oyunFarki);
 }
 
+// src/turnuva/maclar.ts
+var GRUP_HARFI = "ABCDEFGH";
+var TUR = { 16: "Son 16 turu", 8: "Çeyrek final", 4: "Yarı final", 2: "Final" };
+var macBicimi = (t2, m) => m.tur === 0 ? t2.grupBicimi : t2.elemeBicimi;
+var macSuresi = (t2, m) => macSaati(macBicimi(t2, m));
+var macAdi = (m) => m.tur === 0 ? `${GRUP_HARFI[m.grup]} grubu` : m.tur === 2 ? TUR[2] : `${TUR[m.tur]} ${m.sira + 1}`;
+var turAdi = (tur) => TUR[tur];
+var macBasi = (m) => m.yer ? baslangicMs(m.yer.gun, m.yer.saat) : null;
+var macSaatleri = (t2, m) => m.yer ? Array.from({ length: macSuresi(t2, m) }, (_, i) => m.yer.saat + i) : [];
+var kortuTutar = (m, ms) => m.yer !== null && m.sonuc?.hukmen !== "cekildi" && !(m.sonuc && ms < macBasi(m));
+var saatBekler = (m) => !m.sonuc && !m.yer && m.oyuncular[0] !== null && m.oyuncular[1] !== null;
+var yani = (m, id) => m.oyuncular[0] === id ? 0 : m.oyuncular[1] === id ? 1 : null;
+var grupSayisi = (k, oyuncu) => Math.max(1, Math.min(k.grup, Math.floor(oyuncu / 3)));
+var cikanSayisi = (t2, grup) => grup === 1 ? Math.max(2, t2.cikan) : t2.cikan;
+var EN_AZ_OYUNCU2 = 3;
+var karistir = (l, rastgele) => {
+  const s = [...l];
+  for (let i = s.length - 1; i > 0; i--) {
+    const j = Math.floor(rastgele() * (i + 1));
+    [s[i], s[j]] = [s[j], s[i]];
+  }
+  return s;
+};
+function kuraCek(oyuncular, seriler, grup, rastgele) {
+  const gruplar = Array.from({ length: grup }, () => []);
+  const kalan = karistir(oyuncular.filter((o) => !seriler.includes(o)), rastgele);
+  for (const o of [...seriler.filter((x) => oyuncular.includes(x)), ...kalan]) gruplar.reduce((a, b) => b.length < a.length ? b : a).push(o);
+  return gruplar;
+}
+function grupTurlari(oyuncular) {
+  const l = oyuncular.length % 2 ? [...oyuncular, null] : [...oyuncular];
+  const n = l.length;
+  return Array.from({ length: n - 1 }, () => {
+    const tur = Array.from({ length: n / 2 }, (_, i) => [l[i], l[n - 1 - i]]).filter((x) => x[0] !== null && x[1] !== null);
+    l.splice(1, 0, l.pop());
+    return tur;
+  });
+}
+function grupTablosu(maclar, cekilen = []) {
+  const satir = /* @__PURE__ */ new Map();
+  for (const m of maclar) {
+    m.oyuncular.forEach((id, i) => {
+      if (id === null) return;
+      const x = satir.get(id) ?? { id, oynanan: 0, galibiyet: 0, oyunFarki: 0, oyun: 0 };
+      satir.set(id, x);
+      if (!m.sonuc) return;
+      const [o, r] = m.sonuc.setler.reduce(([a, b], set) => [a + set[i], b + set[1 - i]], [0, 0]);
+      x.oynanan += 1;
+      x.galibiyet += Number(m.sonuc.kazanan === i);
+      x.oyunFarki += o - r;
+      x.oyun += o;
+    });
+  }
+  const liste = [...satir.values()];
+  const aradaki = (a) => {
+    const esitler = liste.filter((x) => x.galibiyet === a.galibiyet).map((x) => x.id);
+    return maclar.filter((m) => m.sonuc && m.sonuc.kazanan !== null && m.oyuncular[m.sonuc.kazanan] === a.id && m.oyuncular.every((o) => o !== null && esitler.includes(o))).length;
+  };
+  const ara = new Map(liste.map((x) => [x.id, aradaki(x)]));
+  return liste.sort((a, b) => Number(cekilen.includes(a.id)) - Number(cekilen.includes(b.id)) || b.galibiyet - a.galibiyet || ara.get(b.id) - ara.get(a.id) || b.oyunFarki - a.oyunFarki || b.oyun - a.oyun || a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
+}
+var tablo2 = (n) => n === 1 ? [1] : tablo2(n / 2).flatMap((x) => [x, n + 1 - x]);
+function elemeYerleri(cikanlar) {
+  const adet = cikanlar.reduce((n, g) => n + g.length, 0);
+  let boy = 2;
+  while (boy < adet) boy *= 2;
+  const sira = tablo2(boy);
+  const yerler = sira.map(() => null);
+  const birinciler = cikanlar.map((g) => g[0]).filter(Boolean);
+  birinciler.forEach((id, i) => yerler[sira.indexOf(i + 1)] = id);
+  const yari = (yer) => yer < boy / 2 ? 0 : 1;
+  const bos = sira.map((no, yer) => ({ no, yer })).filter((x) => x.no > birinciler.length && x.no <= adet).sort((a, b) => a.no - b.no);
+  const ikinciler = cikanlar.flatMap((g) => g.slice(1).map((id) => ({ id, birinci: g[0] })));
+  const uygun = (x, yer) => yari(yer) !== yari(yerler.indexOf(x.birinci));
+  const dene = (i, kalan) => {
+    if (i === ikinciler.length) return [];
+    for (const y of [...kalan].reverse()) {
+      if (!uygun(ikinciler[i], y.yer)) continue;
+      const devam = dene(i + 1, kalan.filter((k) => k !== y));
+      if (devam) return [y.yer, ...devam];
+    }
+    return null;
+  };
+  const secim = dene(0, bos) ?? bos.map((x) => x.yer);
+  ikinciler.forEach((x, i) => yerler[secim[i]] = x.id);
+  return yerler;
+}
+function elemeMaclari(yerler) {
+  const maclar = [];
+  let tur = yerler.length;
+  for (let boy = tur; boy >= 2; boy /= 2) for (let sira = 0; sira < boy / 2; sira++) maclar.push({ tur: boy, sira, oyuncular: boy === tur ? [yerler[sira * 2], yerler[sira * 2 + 1]] : [null, null] });
+  if (tur === 2) return maclar;
+  return maclar.filter((m) => {
+    if (m.tur !== tur || m.oyuncular[0] !== null && m.oyuncular[1] !== null) return true;
+    const hedef = maclar.find((x) => x.tur === tur / 2 && x.sira === m.sira >> 1);
+    hedef.oyuncular[m.sira % 2] = m.oyuncular[0] ?? m.oyuncular[1];
+    return false;
+  });
+}
+function setSkorlari(f) {
+  const { hedef, esit } = KURAL[f];
+  const duz = Array.from({ length: hedef - 1 }, (_, k) => [hedef, k]);
+  return esit === hedef ? [...duz, [hedef + 1, hedef - 1], [hedef + 1, hedef]] : [...duz, [hedef, esit]];
+}
+var setKazanani = ([a, b]) => a > b ? 0 : 1;
+function skorKazanani(f, setler) {
+  const { set: gereken } = KURAL[f];
+  const kazanilan = [0, 0];
+  for (const s of setler) {
+    if (Math.max(...kazanilan) === gereken) return null;
+    const [w, l] = s[0] > s[1] ? s : [s[1], s[0]];
+    if (!setSkorlari(f).some((x) => x[0] === w && x[1] === l)) return null;
+    kazanilan[setKazanani(s)] += 1;
+  }
+  return kazanilan[0] === gereken ? 0 : kazanilan[1] === gereken ? 1 : null;
+}
+var hukmenSkoru = (f, kazanan) => Array.from({ length: kazanan === null ? 0 : KURAL[f].set }, () => kazanan === 0 ? [KURAL[f].hedef, 0] : [0, KURAL[f].hedef]);
+var skorYazisi2 = (s) => s.setler.length === 0 ? "İki oyuncu da gelmedi" : `${s.setler.map((x) => x.join("-")).join(", ")}${s.hukmen ? ", hükmen" : ""}`;
+function kalanErteleme(t2, maclar, id, tur) {
+  const kullanilan = maclar.filter((m) => m.tur === 0 === (tur === 0)).reduce((n, m) => n + (m.erteleyen ?? []).filter((x) => x === id).length, 0);
+  return Math.max(0, (tur === 0 ? t2.grupErteleme : t2.elemeErteleme) - kullanilan);
+}
+function ertelemeEngeli(t2, maclar, m, id, ms) {
+  if (m.sonuc || !m.yer) return "Bu maç ertelenemez.";
+  if (kalanErteleme(t2, maclar, id, m.tur) === 0) return m.tur === 0 ? "Grup maçları için erteleme hakkınız bulunmamaktadır." : "Elemeler için erteleme hakkınız bulunmamaktadır.";
+  if (ms > macBasi(m) - t2.ertelemeSaat * 36e5) return `Erteleme talebi, maç saatinden en az ${t2.ertelemeSaat} saat önce iletilmelidir.`;
+  return null;
+}
+function sonGun(t2, m, elemeKisi) {
+  const kalanTur = m.tur === 0 ? Math.ceil(Math.log2(Math.max(2, elemeKisi))) : Math.log2(m.tur) - 1;
+  const gun = gunEkle(t2.bit, -kalanTur);
+  return gun < t2.bas ? t2.bas : gun;
+}
+var gunFarki = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+function dinlenmis(oyuncular, gun, saat, sure, mevcut, gevsek) {
+  return oyuncular.every((id) => {
+    const o = mevcut.filter((x) => x.gun === gun && x.oyuncular.includes(id));
+    return o.length === 0 || gevsek && o.length === 1 && (saat >= o[0].saat + o[0].sure + 1 || saat + sure + 1 <= o[0].saat);
+  });
+}
+var kortBul = (bos, saat, sure) => bos.filter((k) => Array.from({ length: sure }, (_, i) => saat + i).every((x) => k.saatler.has(x)));
+function yerlestir(isler, { gunler, bos, musait: musait2, mevcut }) {
+  const sonuc = /* @__PURE__ */ new Map();
+  const oynanan = [...mevcut];
+  const secenekler = (is, gevsek, son2) => gunler.filter((g) => g <= son2).flatMap((gun) => Array.from({ length: 25 - is.sure }, (_, saat) => saat).filter((saat) => baslangicMs(gun, saat) >= is.enErken && Array.from({ length: is.sure }, (_, i) => saat + i).every((x) => is.oyuncular.every((o) => musait2(o, gun, x))) && dinlenmis(is.oyuncular, gun, saat, is.sure, oynanan, gevsek)).map((saat) => ({ gun, saat, kortlar: kortBul(bos[gun] ?? [], saat, is.sure) })).filter((x) => x.kortlar.length > 0));
+  const turla = (liste, gevsek, sonu) => {
+    const sirali = liste.map((is) => ({ is, n: secenekler(is, gevsek, sonu(is)).length })).sort((a, b) => a.n - b.n);
+    return sirali.map((x) => x.is).filter((is) => {
+      const gundeki = (g) => oynanan.filter((x) => x.gun === g).length;
+      const puan = (x) => gunFarki(x.gun, is.hedef) * 10 + gundeki(x.gun) * 3 - x.kortlar.length;
+      const [ilk, ...diger] = secenekler(is, gevsek, sonu(is));
+      if (!ilk) return true;
+      const y = diger.reduce((a, b) => puan(b) < puan(a) ? b : a, ilk);
+      const kort = y.kortlar[0];
+      for (let i = 0; i < is.sure; i++) kort.saatler.delete(y.saat + i);
+      oynanan.push({ oyuncular: is.oyuncular, gun: y.gun, saat: y.saat, sure: is.sure });
+      sonuc.set(is.id, { kortId: kort.id, kortAd: kort.ad, gun: y.gun, saat: y.saat });
+      return false;
+    });
+  };
+  const son = gunler.at(-1) ?? "";
+  const kalan = turla(turla(isler, false, (is) => is.enGec), true, (is) => is.enGec);
+  turla(kalan, true, () => son);
+  return sonuc;
+}
+function hedefGun(bas, son, tur, turSayisi) {
+  return gunEkle(bas, Math.floor(gunFarki(bas, son) * tur / Math.max(1, turSayisi - 1)));
+}
+var bugunden = (gun, ms) => gun < trSimdi(ms).gun ? trSimdi(ms).gun : gun;
+var yedekGecebilir = (liste, cekilenId) => {
+  const maclar = liste.filter((m) => yani(m, cekilenId) !== null);
+  return maclar.length > 0 && maclar.every((m) => m.tur === 0 && (!m.sonuc || m.sonuc.hukmen === "cekildi")) && !liste.some((m) => m.kategoriId === maclar[0].kategoriId && m.tur > 0);
+};
+var EK_GUN = 14;
+
+// src/rakip/paylasim.ts
+var EN_COK_PAYLASIM = 50;
+var RAKIP_GIZLI = "Rakip oyuncu";
+function macOzeti(m, telefon, ms) {
+  const taraflar = m.taraflar ?? [m.sahip, { telefon: m.rakipTelefon, ad: m.rakip }];
+  const ben = taraflar.findIndex((k) => k.telefon === telefon);
+  const durum = sonucDurumu(m, ms);
+  if (ben < 0 || durum === null || durum === "itiraz") return null;
+  const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
+  const kazanan = galip(m);
+  return {
+    ozet: {
+      id: m.id,
+      gun: m.yer.gun,
+      saat: m.yer.saat,
+      tesisAd: m.yer.tesisAd,
+      format: m.format,
+      setler: acikSetler(skor).map((x) => [x[ben], x[1 - ben]]),
+      sonuc: kazanan === null ? "berabere" : kazanan === ben ? "galibiyet" : "maglubiyet",
+      onayli: durum === "onaylandi"
+    },
+    rakip: taraflar[1 - ben]
+  };
+}
+function turnuvaMaciOzeti({ mac: m, turnuva: t2, tesisAd, taraflar }, telefon) {
+  const ben = taraflar.findIndex((k) => k.telefon === telefon);
+  if (ben < 0 || !m.sonuc || m.sonuc.hukmen || m.sonuc.kazanan === null || !m.yer) return null;
+  return {
+    ozet: {
+      id: m.id,
+      gun: m.yer.gun,
+      saat: m.yer.saat,
+      tesisAd,
+      format: macBicimi(t2, m),
+      setler: m.sonuc.setler.map((x) => [x[ben], x[1 - ben]]),
+      sonuc: m.sonuc.kazanan === ben ? "galibiyet" : "maglubiyet",
+      onayli: true,
+      turnuva: { id: t2.id, ad: t2.ad, asama: m.tur === 0 ? macAdi(m) : turAdi(m.tur) }
+    },
+    rakip: taraflar[1 - ben]
+  };
+}
+function dereceBul(m, kayitId) {
+  const ben = m.oyuncular.indexOf(kayitId);
+  if (ben < 0 || !m.sonuc || m.sonuc.kazanan === null) return null;
+  if (m.tur === 2) return m.sonuc.kazanan === ben ? "sampiyon" : "finalist";
+  return m.tur === 4 && m.sonuc.kazanan !== ben ? "yari-finalist" : null;
+}
+
+// src/yayin/kurallar.ts
+var SAAT_MS3 = 36e5;
+var YAYIN_GUN = 7;
+var TURNUVA_YAYIN_GUN = 30;
+var EN_COK_YAYIN = 60;
+var yayinAdi = (ad) => ad === SILINEN_AD ? "Oyuncu" : kisaAd(ad);
+var oynayanlar = (m) => m.taraflar ? [m.taraflar[0].telefon, m.taraflar[1].telefon] : [m.sahip.telefon, m.rakipTelefon];
+function yayinMaci(m, ms) {
+  const izin = oynayanlar(m).map((t2) => Boolean(t2 && m.yayin?.includes(t2)));
+  if (!izin.some(Boolean)) return null;
+  const durum = macDurumu(m, ms);
+  const sonuc = sonucDurumu(m, ms);
+  if (sonuc === "itiraz" || durum !== "devam" && m.sayilar === "") return null;
+  if (durum !== "devam" && ms > m.sureSonu + YAYIN_GUN * 24 * SAAT_MS3) return null;
+  const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
+  const adlar = m.taraflar ? m.taraflar.map((k) => k.ad) : [m.sahip.ad, m.rakip];
+  const devam = durum === "devam";
+  return {
+    id: m.id,
+    durum: devam ? "devam" : "bitti",
+    oyuncular: adlar.map((ad, i) => izin[i] ? yayinAdi(ad) : RAKIP_GIZLI),
+    setler: acikSetler(skor),
+    puan: devam ? skor.puan : null,
+    servis: devam ? skor.servis : null,
+    kazanan: devam ? null : galip(m),
+    bicim: formatAdi(m.format),
+    // Serbest maçın yerini oyuncu kendisi yazar; ev adresi olabileceği için yayınlanmaz.
+    yer: m.basladi === void 0 ? [m.yer.tesisAd, m.yer.kortAd].filter(Boolean).join(", ") : "Serbest maç",
+    gun: m.yer.gun,
+    tarih: gunParcala(m.yer.gun).kisaTarih,
+    saat: saatYaz(m.yer.saat),
+    not: devam ? "" : sonuc === "onaylandi" ? "Rakip onayladı" : "Rakip onayı yok"
+  };
+}
+var turnuvaYayinda = (t2, tesis) => Boolean(t2.webde && !t2.iptal && tesis && tesis.yayinda !== false);
+function yayinTurnuvasi(t2, tesis, maclar, ms) {
+  const durum = turnuvaDurumu(t2, ms, maclar);
+  return { id: t2.id, ad: t2.ad, tesisAd: tesis.ad, sehir: tesis.sehir, tarih: tarihYaz(t2), durum, durumAd: TURNUVA_DURUM_ADI[durum], kategoriler: t2.kategoriler.map((k) => k.ad) };
+}
+var HUKMEN = "Hükmen";
+function yayinTurnuvaMaci(t2, tesis, m, kayitlar, ms) {
+  const bas = macBasi(m);
+  const durum = m.sonuc ? "bitti" : bas === null || ms < bas ? "sirada" : ms < bas + macSuresi(t2, m) * SAAT_MS3 ? "devam" : "bekliyor";
+  const kategori = t2.kategoriler.find((k) => k.id === m.kategoriId)?.ad ?? "";
+  return {
+    id: m.id,
+    durum,
+    oyuncular: m.oyuncular.map((id) => {
+      const b = kayitlar.find((k) => k.id === id);
+      return b ? yayinAdi(b.ad) : "Belirlenecek";
+    }),
+    setler: m.sonuc?.setler ?? [],
+    puan: null,
+    servis: null,
+    kazanan: m.sonuc?.kazanan ?? null,
+    bicim: `${kategoriEtiketi(kategori)}, ${m.tur === 0 ? macAdi(m) : turAdi(m.tur)}`,
+    yer: [tesis.ad, m.yer?.kortAd].filter(Boolean).join(", "),
+    gun: m.yer?.gun ?? t2.bas,
+    tarih: m.yer ? gunParcala(m.yer.gun).kisaTarih : "Tarih belirlenecek",
+    saat: m.yer ? saatYaz(m.yer.saat) : "",
+    not: m.sonuc?.hukmen ? HUKMEN : "",
+    turnuva: { id: t2.id, ad: t2.ad }
+  };
+}
+function yayinAyrintisi(t2, tesis, maclar, kayitlar, ms) {
+  const acik2 = t2.program === "yayinda" ? maclar : [];
+  const cekilen = kayitlar.filter((b) => b.durum === "cekildi").map((b) => b.id);
+  const goster = (liste) => [...liste].sort((a, b) => (macBasi(a) ?? Infinity) - (macBasi(b) ?? Infinity) || a.sira - b.sira).map((m) => yayinTurnuvaMaci(t2, tesis, m, kayitlar, ms));
+  return {
+    ...yayinTurnuvasi(t2, tesis, acik2, ms),
+    kategoriSonuclari: t2.kategoriler.map((k) => {
+      const kendi = acik2.filter((m) => m.kategoriId === k.id);
+      const grupMaclari = kendi.filter((m) => m.tur === 0);
+      const grup = Math.max(-1, ...grupMaclari.map((m) => m.grup)) + 1;
+      return {
+        ad: kategoriEtiketi(k.ad),
+        gruplar: Array.from({ length: grup }, (_, g) => {
+          const buGrup = grupMaclari.filter((m) => m.grup === g);
+          return {
+            ad: `${GRUP_HARFI[g]} grubu`,
+            tablo: grupTablosu(buGrup, cekilen).map((x, i) => ({ ad: yayinAdi(kayitlar.find((b) => b.id === x.id)?.ad ?? SILINEN_AD), oynanan: x.oynanan, galibiyet: x.galibiyet, oyunFarki: x.oyunFarki, cikar: i < cikanSayisi(t2, grup) && !cekilen.includes(x.id) })),
+            maclar: goster(buGrup)
+          };
+        }),
+        eleme: [16, 8, 4, 2].filter((tur) => kendi.some((m) => m.tur === tur)).map((tur) => ({ ad: turAdi(tur), maclar: goster(kendi.filter((m) => m.tur === tur)) }))
+      };
+    }).filter((k) => k.gruplar.length + k.eleme.length > 0)
+  };
+}
+function yayinSirala(maclar, ms) {
+  const bugun = trSimdi(ms).gun;
+  const sira = { devam: 0, bekliyor: 1, sirada: 2, bitti: 3 };
+  const an = (m) => `${m.gun} ${m.saat}`;
+  return maclar.filter((m) => m.durum === "devam" || m.durum === "bitti" || m.gun === bugun).sort((a, b) => sira[a.durum] - sira[b.durum] || (a.durum === "sirada" ? 1 : -1) * an(a).localeCompare(an(b))).slice(0, EN_COK_YAYIN);
+}
+
 // src/mac/ornekServis.ts
 var EN_COK_KATILAN = 20;
 var EN_COK_SAYI = 1e3;
 var SAAT_HATASI = "Maç, yalnızca onaylanmış kort rezervasyonunuzun saatinde başlatılabilir.";
-var hata2 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+var hata3 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
 var ayniAd = (a, b) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
 var rakipAdi = (rakip) => {
   const ad = rakip.trim().replace(/\s+/g, " ");
@@ -1005,13 +1555,14 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
       oyuncular: m.taraflar ? [m.taraflar[0].ad, m.taraflar[1].ad] : [m.sahip.ad, m.rakip],
       giriyor: (m.yetkili ?? m.sahip.telefon) === telefon,
       girenAd: liste[girenNo]?.ad ?? m.sahip.ad,
+      yayin: oynayanlar(m).includes(telefon) ? { ben: Boolean(m.yayin?.includes(telefon)), diger: oynayanlar(m).some((t2) => t2 && t2 !== telefon && m.yayin?.includes(t2)) } : null,
       yonetim: sahibi ? { kod: m.kod, katilanlar: liste.map((k, no) => ({ no, ad: k.ad })), girenNo: girenNo < 0 ? null : girenNo, rakipNo: rakipNo < 0 ? null : rakipNo } : null
     };
   };
   const sahibininki = async (telefon, id) => {
     const m = await maclar.oku(id);
-    if (m?.sahip.telefon !== telefon) throw hata2("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
-    if (macDurumu(m, simdi()) !== "devam") throw hata2("Bu maç sona ermiştir.");
+    if (m?.sahip.telefon !== telefon) throw hata3("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
+    if (macDurumu(m, simdi()) !== "devam") throw hata3("Bu maç sona ermiştir.");
     return m;
   };
   const yeniKod = async (ms) => {
@@ -1023,8 +1574,8 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
   const macEkle = async (r, alanlar) => {
     const [hepsi, kayitlar] = await Promise.all([maclar.hepsi({ rezId: r.id }), rezler.hepsi({ kisi: r.telefon })]);
     const ms = simdi();
-    if (!macBaslatilabilir(r, ms)) throw hata2(SAAT_HATASI);
-    if (hepsi.some((m2) => m2.rezId === r.id && macDurumu(m2, ms) === "devam")) throw hata2("Bu rezervasyon için devam eden bir maç bulunmaktadır.");
+    if (!macBaslatilabilir(r, ms)) throw hata3(SAAT_HATASI);
+    if (hepsi.some((m2) => m2.rezId === r.id && macDurumu(m2, ms) === "devam")) throw hata3("Bu rezervasyon için devam eden bir maç bulunmaktadır.");
     let son = bitisi(r);
     const devami = () => kayitlar.find((x) => x.telefon === r.telefon && x.tesisId === r.tesisId && x.kortId === r.kortId && x.gun === r.gun && x.saat === son && x.kayit === "onayli" && !x.ders);
     for (let x = devami(); x; x = devami()) son = bitisi(x);
@@ -1061,7 +1612,7 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
   return {
     baslat: (kisi, rezId, { rakip, format, ilkServis }) => sirayla(async () => {
       const r = await rezler.oku(rezId);
-      if (r?.telefon !== kisi.telefon) throw hata2(SAAT_HATASI);
+      if (r?.telefon !== kisi.telefon) throw hata3(SAAT_HATASI);
       const ad = rakipAdi(rakip);
       const id = await macEkle(r, { sahip: { telefon: kisi.telefon, ad: kisi.ad }, rakip: ad, format, ilkServis, yetkili: null });
       const eslesen = (await davetliler(depo)(rezId)).filter((k) => k.ad === ad);
@@ -1074,7 +1625,7 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
     serbestBaslat: (kisi, { rakip, format, ilkServis, yer }) => sirayla(async () => {
       const [ad, tesisAd, hepsi, ms] = [rakipAdi(rakip), yer.trim().replace(/\s+/g, " "), await maclar.hepsi({ kisi: kisi.telefon }), simdi()];
       if (tesisAd.length > 40) throw new RezervasyonHatasi("gecersiz", "Yer bilgisi en fazla 40 karakter olabilir.");
-      if (hepsi.some((m2) => m2.basladi && m2.sahip.telefon === kisi.telefon && macDurumu(m2, ms) === "devam")) throw hata2("Devam eden bir maçınız bulunmaktadır. Yeni bir maç başlatmak için önce o maçı bitiriniz.");
+      if (hepsi.some((m2) => m2.basladi && m2.sahip.telefon === kisi.telefon && macDurumu(m2, ms) === "devam")) throw hata3("Devam eden bir maçınız bulunmaktadır. Yeni bir maç başlatmak için önce o maçı bitiriniz.");
       const kod = await yeniKod(ms);
       const m = await maclar.ekle((id) => ({
         id,
@@ -1114,16 +1665,16 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
     },
     skorYaz: (telefon, id, onceki, yeni) => sirayla(async () => {
       const m = await maclar.oku(id);
-      if (!m || (m.yetkili ?? m.sahip.telefon) !== telefon) throw hata2("Skor girme yetkiniz bulunmamaktadır.");
+      if (!m || (m.yetkili ?? m.sahip.telefon) !== telefon) throw hata3("Skor girme yetkiniz bulunmamaktadır.");
       const ekleme = yeni.length === onceki.length + 1 && yeni.startsWith(onceki) && /[01]$/.test(yeni);
       const silme = onceki.length > 0 && yeni === onceki.slice(0, -1);
-      if (m.sayilar !== onceki || !(ekleme || silme)) throw hata2("Skor bu sırada güncellenmiştir. Lütfen güncel skoru kontrol ediniz.");
+      if (m.sayilar !== onceki || !(ekleme || silme)) throw hata3("Skor bu sırada güncellenmiştir. Lütfen güncel skoru kontrol ediniz.");
       const durum = macDurumu(m, simdi());
-      if (durum !== "devam" && !(silme && durum === "tamamlandi")) throw hata2("Bu maç sona ermiştir.");
-      if (durum !== "devam" && sonucDurumu(m, simdi()) === "onaysiz") throw hata2("Bu maç sona ermiştir.");
-      if (m.sonuc === "onaylandi") throw hata2("Rakibin onayladığı sonuç değiştirilemez.");
-      if (yeni.length > EN_COK_SAYI) throw hata2("Bu maç için girilebilecek sayı sınırına ulaşılmıştır.");
-      if (durum !== "devam" && m.taraflar && (await siraliMaclar(m.rezId)).at(-1)?.id !== id) throw hata2("Sonraki maç başlatıldığı için bu sonuç değiştirilemez.");
+      if (durum !== "devam" && !(silme && durum === "tamamlandi")) throw hata3("Bu maç sona ermiştir.");
+      if (durum !== "devam" && sonucDurumu(m, simdi()) === "onaysiz") throw hata3("Bu maç sona ermiştir.");
+      if (m.sonuc === "onaylandi") throw hata3("Rakibin onayladığı sonuç değiştirilemez.");
+      if (yeni.length > EN_COK_SAYI) throw hata3("Bu maç için girilebilecek sayı sınırına ulaşılmıştır.");
+      if (durum !== "devam" && m.taraflar && (await siraliMaclar(m.rezId)).at(-1)?.id !== id) throw hata3("Sonraki maç başlatıldığı için bu sonuç değiştirilemez.");
       await maclar.yaz({ ...m, sayilar: yeni, sonuc: void 0, ...durum !== "devam" && { acildi: simdi() } });
     }),
     yetkiVer: (telefon, id, no) => sirayla(async () => {
@@ -1134,18 +1685,18 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
     }),
     rakipBelirle: (telefon, id, no) => sirayla(async () => {
       const m = await maclar.oku(id);
-      if (m?.sahip.telefon !== telefon) throw hata2("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
-      if (m.taraflar || m.sonuc || !katilinabilir(m, simdi())) throw hata2("Bu maç için rakip bilgisi artık değiştirilemez.");
+      if (m?.sahip.telefon !== telefon) throw hata3("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
+      if (m.taraflar || m.sonuc || !katilinabilir(m, simdi())) throw hata3("Bu maç için rakip bilgisi artık değiştirilemez.");
       const kisi = no === null ? null : (await katilanlar(id))[no];
       if (kisi === void 0) throw new RezervasyonHatasi("gecersiz", "Rakip olarak belirlenecek kişi bulunamadı.");
       await maclar.yaz({ ...m, rakipTelefon: kisi?.telefon });
     }),
     sonucYanitla: (telefon, id, gorulen, yanit) => sirayla(async () => {
       const m = await maclar.oku(id);
-      if (!m || onaylayan(m) !== telefon) throw hata2(m?.taraflar ? "Sonucu yalnızca onayı beklenen oyuncu yanıtlayabilir." : "Sonucu yalnızca rakip olarak belirlenen kişi yanıtlayabilir.");
+      if (!m || onaylayan(m) !== telefon) throw hata3(m?.taraflar ? "Sonucu yalnızca onayı beklenen oyuncu yanıtlayabilir." : "Sonucu yalnızca rakip olarak belirlenen kişi yanıtlayabilir.");
       const durum = sonucDurumu(m, simdi());
-      if (m.sayilar !== gorulen) throw hata2("Sonuç bu sırada güncellenmiştir. Lütfen güncel sonucu kontrol ediniz.");
-      if (durum !== "bekliyor" && !(durum === "itiraz" && yanit === "onaylandi")) throw hata2("Bu maçın sonucu artık yanıtlanamaz.");
+      if (m.sayilar !== gorulen) throw hata3("Sonuç bu sırada güncellenmiştir. Lütfen güncel sonucu kontrol ediniz.");
+      if (durum !== "bekliyor" && !(durum === "itiraz" && yanit === "onaylandi")) throw hata3("Bu maçın sonucu artık yanıtlanamaz.");
       await maclar.yaz({ ...m, sonuc: yanit });
     }),
     bitir: (telefon, id) => sirayla(async () => {
@@ -1153,18 +1704,24 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
       const giren = m?.taraflar && m.yetkili === telefon;
       await maclar.yaz({ ...await sahibininki(giren ? m.sahip.telefon : telefon, id), bitirildi: true });
     }),
+    yayinla: (telefon, id, acik2) => sirayla(async () => {
+      const m = await maclar.oku(id);
+      if (!m || !oynayanlar(m).includes(telefon)) throw hata3("Skoru yalnızca maçta oynayan kişiler yayınlayabilir.");
+      const diger = (m.yayin ?? []).filter((t2) => t2 !== telefon);
+      await maclar.yaz({ ...m, yayin: acik2 ? [...diger, telefon] : diger });
+    }),
     yenidenAc: (telefon, id) => sirayla(async () => {
       const [m, ms] = [await maclar.oku(id), simdi()];
-      if (!m || m.sahip.telefon !== telefon && !(m.taraflar && m.yetkili === telefon)) throw hata2("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
-      if (!["bekliyor", "itiraz"].includes(sonucDurumu(m, ms) ?? "")) throw hata2("Bu maçın skoru artık düzeltilemez.");
-      if (m.taraflar && (await siraliMaclar(m.rezId)).at(-1)?.id !== id) throw hata2("Sonraki maç başlatıldığı için bu sonuç değiştirilemez.");
-      if ((await maclar.hepsi(m.basladi ? { kisi: m.sahip.telefon } : { rezId: m.rezId })).some((x) => (m.basladi ? x.basladi && x.sahip.telefon === m.sahip.telefon : x.rezId === m.rezId) && macDurumu(x, ms) === "devam")) throw hata2(`${m.basladi ? "Devam eden başka bir maçınız" : "Bu rezervasyon için devam eden bir maç"} bulunmaktadır. Önce o maçı bitiriniz.`);
+      if (!m || m.sahip.telefon !== telefon && !(m.taraflar && m.yetkili === telefon)) throw hata3("Bu işlemi yalnızca maçı başlatan kişi yapabilir.");
+      if (!["bekliyor", "itiraz"].includes(sonucDurumu(m, ms) ?? "")) throw hata3("Bu maçın skoru artık düzeltilemez.");
+      if (m.taraflar && (await siraliMaclar(m.rezId)).at(-1)?.id !== id) throw hata3("Sonraki maç başlatıldığı için bu sonuç değiştirilemez.");
+      if ((await maclar.hepsi(m.basladi ? { kisi: m.sahip.telefon } : { rezId: m.rezId })).some((x) => (m.basladi ? x.basladi && x.sahip.telefon === m.sahip.telefon : x.rezId === m.rezId) && macDurumu(x, ms) === "devam")) throw hata3(`${m.basladi ? "Devam eden başka bir maçınız" : "Bu rezervasyon için devam eden bir maç"} bulunmaktadır. Önce o maçı bitiriniz.`);
       await maclar.yaz({ ...m, sayilar: macDurumu(m, ms) === "tamamlandi" ? m.sayilar.slice(0, -1) : m.sayilar, bitirildi: void 0, sonuc: void 0, acildi: ms });
     }),
     siraliKaydet: (telefon, rezId, { yontem, format, oyuncular }) => sirayla(async () => {
       const r = await rezler.oku(rezId);
-      if (r?.telefon !== telefon) throw hata2("Sıralamayı yalnızca rezervasyonun sahibi düzenleyebilir.");
-      if (r.ders || !acik(r, simdi())) throw hata2("Bu rezervasyon için sıralama artık düzenlenemez.");
+      if (r?.telefon !== telefon) throw hata3("Sıralamayı yalnızca rezervasyonun sahibi düzenleyebilir.");
+      if (r.ders || !acik(r, simdi())) throw hata3("Bu rezervasyon için sıralama artık düzenlenemez.");
       const secilen = (await davetliler(depo)(rezId)).filter((k) => oyuncular.includes(k.no));
       if (secilen.length + 1 < EN_AZ_OYUNCU) throw new RezervasyonHatasi("gecersiz", `Sıralı maç için sizinle birlikte en az ${EN_AZ_OYUNCU} oyuncu gerekmektedir.`);
       const s = { yontem, format, oyuncular: [{ telefon, ad: r.ad }, ...secilen.map((k) => ({ telefon: k.telefon, ad: k.ad }))] };
@@ -1195,11 +1752,11 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
     },
     siradakiniBaslat: (telefon, rezId, gorulen, ilkServis) => sirayla(async () => {
       const x = await siraliOku(rezId);
-      if (!x || x.r.telefon !== telefon && !x.etkin.some((k) => k.telefon === telefon)) throw hata2("Maçı yalnızca sıralamadaki oyuncular başlatabilir.");
+      if (!x || x.r.telefon !== telefon && !x.etkin.some((k) => k.telefon === telefon)) throw hata3("Maçı yalnızca sıralamadaki oyuncular başlatabilir.");
       const { r, s, sira, davetli } = x;
-      if (!sira) throw hata2("Sıradaki maç için yeterli oyuncu bulunmamaktadır.");
+      if (!sira) throw hata3("Sıradaki maç için yeterli oyuncu bulunmamaktadır.");
       const { taraflar, bekleyen } = sira;
-      if (taraflar.some((k, i) => k.ad !== gorulen[i])) throw hata2("Sıradaki maç bu sırada değişmiştir. Lütfen güncel sıralamayı kontrol ediniz.");
+      if (taraflar.some((k, i) => k.ad !== gorulen[i])) throw hata3("Sıradaki maç bu sırada değişmiştir. Lütfen güncel sıralamayı kontrol ediniz.");
       const giren = bekleyen[0]?.telefon;
       const id = await macEkle(r, { sahip: { telefon: r.telefon, ad: r.ad }, rakip: taraflar[1].ad, taraflar, format: s.format, ilkServis, yetkili: giren && giren !== r.telefon ? giren : null, baslatan: telefon });
       await depo.yaz(katilanAnahtari(id), JSON.stringify(davetli.map((k) => ({ telefon: k.telefon, ad: k.ad }))));
@@ -1207,47 +1764,6 @@ function ornekMac({ depo, simdi, rastgele, sirayla, rezler }) {
     })
   };
 }
-
-// src/rakip/kurallar.ts
-var SEVIYELER = [
-  { deger: 1, ad: "Başlangıç", not: "Temel vuruşları ve kuralları öğreniyorum" },
-  { deger: 2, ad: "Gelişen", not: "Sayı oynayabiliyorum" },
-  { deger: 3, ad: "Orta", not: "Düzenli olarak maç yapıyorum" },
-  { deger: 4, ad: "İleri", not: "Turnuva düzeyinde oynuyorum" },
-  { deger: 5, ad: "Lisanslı", not: "Lisanslıyım veya lisanslı oynadım" }
-];
-var profilAcik = (p) => p.gorunur && p.yonetim?.tur !== "kapali";
-var EN_UZUN_TANITIM = 160;
-var EN_UZUN_MESAJ = 120;
-var profilIli = (p) => p.sehir ?? "İstanbul";
-function profilHatasi(p) {
-  if (!SEVIYELER.some((s) => s.deger === p.seviye)) return "Oyun seviyenizi seçiniz.";
-  if (!ilBul(profilIli(p))) return "Lütfen geçerli bir il adı giriniz.";
-  if (p.semtler.length === 0) return "Oynayabileceğiniz en az bir ilçe seçiniz.";
-  if (p.vakitler.length === 0) return "Uygun olduğunuz en az bir zaman seçiniz.";
-  if (p.tanitim.trim().length > EN_UZUN_TANITIM) return `Tanıtım yazısı en fazla ${EN_UZUN_TANITIM} karakter olabilir.`;
-  return null;
-}
-function kisaAd(ad) {
-  const k = ad.trim().split(/\s+/);
-  return k.length < 2 ? ad : `${k.slice(0, -1).join(" ")} ${k.at(-1)[0].toLocaleUpperCase("tr")}.`;
-}
-var SAAT_MS2 = 36e5;
-var EN_ERKEN_SAAT = 3;
-var SON_YANIT_SAAT = 2;
-var YANIT_SURESI_SAAT = 24;
-var EN_COK_TEKLIF = 3;
-var teklifSonu = (gun, saat, ms) => Math.min(ms + YANIT_SURESI_SAAT * SAAT_MS2, baslangicMs(gun, saat) - SON_YANIT_SAAT * SAAT_MS2);
-var teklifEdilebilir = (gun, saat, ms) => ms <= baslangicMs(gun, saat) - EN_ERKEN_SAAT * SAAT_MS2;
-var teklifDurumu = (t2, ms) => t2.durum === "bekliyor" && ms >= t2.sonYanit ? "suresi-doldu" : t2.durum;
-var GIDEN = "Rakibiniz teklifi kabul etmiştir; ancak";
-var DOLU_METNI = {
-  dolu: { gelen: "Teklif edilen saat, siz kabul etmeden önce dolmuştur.", giden: `${GIDEN} seçilen saat bu sırada dolmuştur.`, bildirim: "Seçilen saat bu sırada dolmuştur." },
-  sinir: { gelen: "Rakibiniz bu tesisteki rezervasyon sınırına ulaşmıştır.", giden: `${GIDEN} bu tesisteki rezervasyon sınırınıza ulaştığınız için kort ayrılamamıştır.`, bildirim: "Bu tesisteki rezervasyon sınırınıza ulaşmış bulunmaktasınız." },
-  ucret: { gelen: "Tesis, teklif gönderildikten sonra ücretini değiştirmiştir.", giden: `${GIDEN} tesis bu sırada ücretini değiştirmiştir.`, bildirim: "Tesis bu sırada ücretini değiştirmiştir." },
-  kural: { gelen: "Tesisin rezervasyon koşulları, teklif gönderildikten sonra değişmiştir.", giden: `${GIDEN} tesisin rezervasyon koşulları bu sırada değişmiştir.`, bildirim: "Tesisin rezervasyon koşulları bu sırada değişmiştir." },
-  cakisma: { gelen: "Rakibinizin aynı saatte başka bir kaydı bulunmaktadır.", giden: `${GIDEN} aynı saatte başka bir kaydınız bulunduğu için kort ayrılmamıştır.`, bildirim: "Aynı saatte başka bir kaydınız bulunmaktadır." }
-};
 
 // src/sunucu/kimlik.ts
 var sunucuda = (id) => Boolean(id?.startsWith("s-"));
@@ -1343,33 +1859,8 @@ var ORNEK_TESISLER = [
   }
 ];
 
-// src/turnuva/kurallar.ts
-function turnuvaDurumu(t2, ms, maclar = []) {
-  const { gun } = trSimdi(ms);
-  if (t2.iptal) return "iptal";
-  if (gun <= t2.sonKayit && !t2.program) return "kayit";
-  if (gun < t2.bas) return "hazirlik";
-  return gun <= t2.bit || t2.program === "yayinda" && !oynandi(t2, maclar) ? "devam" : "bitti";
-}
-var oynandi = (t2, maclar) => maclar.every((m) => m.sonuc) && t2.kategoriler.every((k) => {
-  const l = maclar.filter((m) => m.kategoriId === k.id);
-  return l.length === 0 || l.some((m) => m.tur > 0);
-});
-var baslamadi = (t2, ms) => ["kayit", "hazirlik"].includes(turnuvaDurumu(t2, ms));
-var etkin = (b) => b.durum === "bekliyor" || b.durum === "onayli" || b.durum === "yedek";
-
-// src/turnuva/maclar.ts
-var GRUP_HARFI = "ABCDEFGH";
-var TUR = { 16: "Son 16 turu", 8: "Çeyrek final", 4: "Yarı final", 2: "Final" };
-var macBicimi = (t2, m) => m.tur === 0 ? t2.grupBicimi : t2.elemeBicimi;
-var macAdi = (m) => m.tur === 0 ? `${GRUP_HARFI[m.grup]} grubu` : m.tur === 2 ? TUR[2] : `${TUR[m.tur]} ${m.sira + 1}`;
-var turAdi = (tur) => TUR[tur];
-var macBasi = (m) => m.yer ? baslangicMs(m.yer.gun, m.yer.saat) : null;
-var yani = (m, id) => m.oyuncular[0] === id ? 0 : m.oyuncular[1] === id ? 1 : null;
-var skorYazisi2 = (s) => s.setler.length === 0 ? "İki oyuncu da gelmedi" : `${s.setler.map((x) => x.join("-")).join(", ")}${s.hukmen ? ", hükmen" : ""}`;
-
 // src/bildirim/ornekServis.ts
-var SAAT_MS3 = 36e5;
+var SAAT_MS4 = 36e5;
 var DAKIKA_MS = 6e4;
 function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, bosalanlar, sms }) {
   const rezler = koleksiyon(depo, "rez2");
@@ -1399,7 +1890,7 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
   const planOku = async (anahtar2) => Number(await depo.oku(`bilplan_${anahtar2}`) ?? 0);
   const kalanDers = async (paketId) => {
     const p = await paketler.oku(paketId);
-    return p ? say(p, await rezler.hepsi()).kalan : 0;
+    return p ? say(p, await rezler.hepsi({ paketId })).kalan : 0;
   };
   const hocaHedefi = async (tesisId, antrenorId) => {
     const hoca = (await hocalar(tesisId)).find((h) => h.id === antrenorId);
@@ -1522,8 +2013,9 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
       await ekle(oyuncu(digeri), m.sonuc === "onaylandi" ? "macOnaylandi" : "macItiraz", { skor, ad }, yol, ms);
     }
   }
-  const kayitlari = async (turnuvaId) => (await basvurular.hepsi()).filter((b) => b.turnuvaId === turnuvaId);
+  const kayitlari = async (turnuvaId) => (await basvurular.hepsi({ turnuvaId })).filter((b) => b.turnuvaId === turnuvaId);
   const turnuvaMaclari = async (id) => {
+    if (depo.turnuvaMaclari) return depo.turnuvaMaclari(id);
     const adet = Number(await depo.oku(`tmac_${id}_adet`) ?? 0);
     return (await Promise.all(Array.from({ length: adet }, (_, i) => json(`tmac_${id}-${i + 1}`)))).filter((m) => m !== null);
   };
@@ -1658,8 +2150,8 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
   async function hatirlat(hedef) {
     const ms = simdi();
     const [tur, no] = [hedef[0], hedef.slice(2)];
-    const geldi = (zaman, plan = 0) => zaman <= ms && zaman > plan && ms - zaman < SAKLAMA_GUN * 24 * SAAT_MS3;
-    const kayitlar = await rezler.hepsi(tur === "o" ? { kisi: no } : tur === "t" ? { tesisId: no } : {});
+    const geldi = (zaman, plan = 0) => zaman <= ms && zaman > plan && ms - zaman < SAKLAMA_GUN * 24 * SAAT_MS4;
+    const kayitlar = tur === "o" ? await rezler.hepsi({ kisi: no }) : tur === "t" ? await rezler.hepsi({ tesisId: no }) : [];
     if (tur === "o") {
       await bosalaniBildir(ms);
       for (const r of kayitlar.filter((x) => x.telefon === no)) {
@@ -1668,8 +2160,8 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
         if (durumu(r, ms) === "suresi-doldu" && geldi(r.sonYanit)) await ekle(hedef, "rezSure", { tesis: r.tesisAd, an: anYaz(r.gun, r.saat) }, yol, r.sonYanit, `sure:${r.id}`);
         if (r.kayit !== "onayli") continue;
         const plan = await planOku(`rez2_${r.id}`);
-        const son = bas - (r.iptalSaat ?? 0) * SAAT_MS3;
-        const zaman = hatirlatmaZamani(r.ders ? son - 3 * SAAT_MS3 : bas - 2 * SAAT_MS3);
+        const son = bas - (r.iptalSaat ?? 0) * SAAT_MS4;
+        const zaman = hatirlatmaZamani(r.ders ? son - 3 * SAAT_MS4 : bas - 2 * SAAT_MS4);
         if (!geldi(zaman, plan)) continue;
         if (r.ders) await ekle(hedef, "dersHatirlat", { an: anYaz(r.gun, r.saat), antrenor: r.ders.antrenorAd, son: sonYaz(son) }, yol, zaman, `rez:${r.id}`);
         else await ekle(hedef, "rezHatirlat", { tesis: r.tesisAd, kort: r.kortAd, saat: saatYaz(r.saat), yarin: zaman < baslangicMs(r.gun, 0) }, yol, zaman, `rez:${r.id}`);
@@ -1681,14 +2173,14 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
           if (geldi(r.sonYanit)) await ekle(hedef, "davetRet", { tesis: r.tesisAd, an: anYaz(r.gun, r.saat) }, yol, r.sonYanit, `sure:${r.id}`);
           continue;
         }
-        const zaman = hatirlatmaZamani(baslangicMs(r.gun, r.saat) - 2 * SAAT_MS3);
+        const zaman = hatirlatmaZamani(baslangicMs(r.gun, r.saat) - 2 * SAAT_MS4);
         const plan = Math.max(await planOku(`rez2_${r.id}`), await planOku(`davetli_${r.id}_${no}`));
         if (geldi(zaman, plan)) await ekle(hedef, "rezHatirlat", { tesis: r.tesisAd, kort: r.kortAd, saat: saatYaz(r.saat), yarin: zaman < baslangicMs(r.gun, 0) }, yol, zaman, `rez:${r.id}`);
       }
       for (const t2 of (await teklifler.hepsi({ kisi: no })).filter((x) => x.gonderen.telefon === no && teklifDurumu(x, ms) === "suresi-doldu")) {
         if (geldi(t2.sonYanit)) await ekle(hedef, "teklifSure", { ad: kisaAd(t2.alan.ad), an: anYaz(t2.gun, t2.saat) }, `/teklif/${t2.id}`, t2.sonYanit, `teklif:${t2.id}`);
       }
-      for (const p of (await paketler.hepsi()).filter((x) => x.telefon === no && x.sonGun)) {
+      for (const p of (await paketler.hepsi({ kisi: no })).filter((x) => x.telefon === no && x.sonGun)) {
         const ozet = { paket: p, sayim: say(p, kayitlar) };
         if (paketDurumu(ozet, ms) !== "aktif") continue;
         const plan = await planOku(`paket_${p.id}`);
@@ -1698,10 +2190,10 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
         }
       }
       for (const m of (await maclar.hepsi({ kisi: no })).filter((x) => onayBekleyen(x, ms) === no)) {
-        const zaman = hatirlatmaZamani(m.sureSonu + (ONAY_SURESI_SAAT - 12) * SAAT_MS3);
+        const zaman = hatirlatmaZamani(m.sureSonu + (ONAY_SURESI_SAAT - 12) * SAAT_MS4);
         if (geldi(zaman)) await ekle(hedef, "macSon12", { oyuncular: macOyunculari(m) }, `/mac/${m.id}`, zaman, `son12:${m.id}`);
       }
-      for (const b of (await basvurular.hepsi()).filter((x) => x.telefon === no && x.durum === "onayli")) {
+      for (const b of (await basvurular.hepsi({ kisi: no })).filter((x) => x.telefon === no && x.durum === "onayli")) {
         const t2 = await turnuvalar.oku(b.turnuvaId);
         if (t2?.program !== "yayinda" || t2.iptal) continue;
         const kisiler = await kayitlari(t2.id);
@@ -1712,7 +2204,7 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
           const plan = Math.max(await planOku(`tmac_${m.id}`), await planOku(`turnuva_${t2.id}`));
           const yol = `/turnuva-maci/${m.id}`;
           const yarin = birGunOnce(bas);
-          const yakin = hatirlatmaZamani(bas - 2 * SAAT_MS3);
+          const yakin = hatirlatmaZamani(bas - 2 * SAAT_MS4);
           const ayniGun = yakin >= baslangicMs(m.yer.gun, 0);
           const p = { an: macAni(m), kort: m.yer.kortAd, rakip, gelis: saatDakika(bas - t2.varisDakika * DAKIKA_MS) };
           const aksam = geldi(yarin, plan) ? yarin : !ayniGun && geldi(yakin, plan) ? yakin : null;
@@ -1759,7 +2251,7 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
     liste: (hedef) => sirayla(async () => {
       await hatirlat(hedef);
       const ms = simdi();
-      return (await kutu(hedef).hepsi()).filter((b) => b.zaman <= ms && ms - b.zaman < SAKLAMA_GUN * 24 * SAAT_MS3).reverse().sort((a, b) => b.zaman - a.zaman).map(({ tekil: _, ...b }) => b);
+      return (await kutu(hedef).hepsi()).filter((b) => b.zaman <= ms && ms - b.zaman < SAKLAMA_GUN * 24 * SAAT_MS4).reverse().sort((a, b) => b.zaman - a.zaman).map(({ tekil: _, ...b }) => b);
     }),
     okundu: (hedef, id) => sirayla(async () => {
       const b = await kutu(hedef).oku(id);
@@ -1790,128 +2282,6 @@ function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDersleri, 
   };
 }
 
-// src/giris/hesap.ts
-var SILINEN_AD = "Silinmiş hesap";
-var hata3 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
-function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, rakip, turnuva, takip, dosyaSil }) {
-  const rezler = koleksiyon(depo, "rez2");
-  const paketler = koleksiyon(depo, "paket");
-  const basvurular = koleksiyon(depo, "turnuvakayit");
-  const maclar = koleksiyon(depo, "mac");
-  const profiller = koleksiyon(depo, "profil");
-  const teklifler = koleksiyon(depo, "teklif");
-  const sikayetler = koleksiyon(depo, "sikayet");
-  const json = async (anahtar2) => JSON.parse(await depo.oku(anahtar2) || "null");
-  const yaz = (anahtar2, deger) => depo.yaz(anahtar2, JSON.stringify(deger));
-  async function isle(telefon, yeni, hepsi) {
-    const ms = simdi();
-    const degis = (k) => k.telefon === telefon ? { ...k, ...yeni } : k;
-    for (const r of await rezler.hepsi({ kisi: telefon })) {
-      if (!hepsi && !acik(r, ms)) continue;
-      if (r.telefon === telefon) await rezler.yaz({ ...r, ...yeni });
-      const d = await json(`davet_${r.id}`);
-      if (d?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`davet_${r.id}`, { ...d, oyuncular: d.oyuncular.map(degis) });
-      const s = await json(`sirali_${r.id}`);
-      if (s?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`sirali_${r.id}`, { ...s, oyuncular: s.oyuncular.map(degis) });
-    }
-    for (const p of await paketler.hepsi()) if (p.telefon === telefon && (hepsi || p.kayit === "aktif" || p.kayit === "talep")) await paketler.yaz({ ...p, ...yeni, ...hepsi && p.kayit === "aktif" ? { kayit: "iptal" } : {} });
-    for (const b of await basvurular.hepsi()) if (b.telefon === telefon && (hepsi || etkin(b))) await basvurular.yaz({ ...b, ...yeni });
-    for (const t2 of await teklifler.hepsi({ kisi: telefon })) if ((t2.gonderen.telefon === telefon || t2.alan.telefon === telefon) && (hepsi || teklifDurumu(t2, ms) === "bekliyor")) await teklifler.yaz({ ...t2, gonderen: degis(t2.gonderen), alan: degis(t2.alan), ...hepsi ? { mesaj: "" } : {} });
-    for (const s of await sikayetler.hepsi({ kisi: telefon })) if ((s.sikayetci.telefon === telefon || s.edilen.telefon === telefon) && (hepsi || !s.karar)) await sikayetler.yaz({ ...s, sikayetci: degis(s.sikayetci), edilen: degis(s.edilen), ...hepsi && s.edilen.telefon === telefon ? { tanitim: "" } : {} });
-    for (const p of await profiller.hepsi({ kisi: telefon })) {
-      if (p.telefon !== telefon) continue;
-      if (!hepsi) await profiller.yaz({ ...p, ...yeni });
-      else if (p.yonetim?.tur === "kapali") await profiller.yaz({ id: p.id, telefon, ad: yeni.ad, seviye: p.seviye, semtler: [], vakitler: [], tanitim: "", gorunur: false, yonetim: p.yonetim });
-      else await profiller.sil(p.id);
-    }
-    if (!hepsi) return;
-    const no = (t2) => t2 === telefon ? void 0 : t2;
-    for (const m of await maclar.hepsi({ kisi: telefon })) {
-      const katilan = await json(`mackatilan_${m.id}`) ?? [];
-      if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
-      const rakip2 = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
-      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip: rakip2, ...m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}, rakipTelefon: no(m.rakipTelefon) ?? void 0, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? void 0 });
-    }
-    const anilar = koleksiyon(depo, "ani");
-    for (const a of await anilar.hepsi()) {
-      if (a.ceken.telefon !== telefon) continue;
-      await anilar.sil(a.id);
-      dosyaSil(a.dosya);
-    }
-    const takipler = koleksiyon(depo, "takip");
-    for (const t2 of await takipler.hepsi({ kisi: telefon })) if (t2.telefon === telefon) await takipler.sil(t2.id);
-    const kutu = koleksiyon(depo, `bil_o_${telefon}`);
-    for (const b of await kutu.hepsi()) await kutu.sil(b.id);
-    await depo.yaz(`bilayar_${telefon}`, "null");
-  }
-  return {
-    adDegistir: (telefon, ad) => sirayla(async () => {
-      if (!adGecerli(ad)) throw new RezervasyonHatasi("gecersiz", "Adınızı ve soyadınızı birlikte belirtiniz.");
-      await isle(telefon, { telefon, ad: adSade(ad) }, false);
-    }),
-    async sil(telefon) {
-      const rol = await roller(telefon);
-      if (rol.tesisId) throw hata3("Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.");
-      if (rol.antrenor) throw hata3("Antrenör olarak tanımlısınız. Hesabınızın silinebilmesi için tesisin sizi antrenör listesinden çıkarması gerekmektedir.");
-      if (rol.yonetici) throw hata3("Platform yöneticisi hesabı uygulamadan silinemez.");
-      const ms = simdi();
-      const kayitlar = (await oyuncu.listele(telefon)).filter((r) => acik(r, ms));
-      if (kayitlar.some((r) => musteriIptali(r, ms) === "kapali")) throw hata3("İptal süresi geçmiş bir rezervasyonunuz bulunmaktadır. Hesabınızı bu rezervasyon tamamlandıktan sonra silebilirsiniz.");
-      const turnuvalar = (await turnuva.listele(telefon)).filter((x) => x.kendi && etkin(x.kendi) && !["bitti", "iptal"].includes(turnuvaDurumu(x.turnuva, ms, x.maclar)));
-      if (turnuvalar.some(({ turnuva: t2 }) => t2.program === "taslak" || !t2.program && !baslamadi(t2, ms))) throw hata3("Kayıtlı olduğunuz turnuvanın maç programı hazırlanmaktadır. Hesabınızı program yayımlandıktan sonra silebilirsiniz.");
-      for (const x of turnuvalar) await turnuva.cekil(telefon, x.turnuva.id);
-      for (const r of kayitlar) await oyuncu.iptal(telefon, r.id);
-      for (const { paket } of await ders.paketler(telefon)) if (paket.kayit === "talep") await ders.talebiGeriCek(telefon, paket.id);
-      for (const r of await davet.listele(telefon)) if (acik(r, ms)) await davet.ayril(telefon, r.id);
-      for (const t2 of await rakip.teklifler(telefon)) if (teklifDurumu(t2, ms) === "bekliyor") await (t2.gelen ? rakip.yanitla(telefon, t2.id, "ret") : rakip.geriCek(telefon, t2.id));
-      for (const t2 of await takip.listele(telefon)) await takip.birak(telefon, t2.id);
-      await sirayla(() => isle(telefon, { telefon: "", ad: SILINEN_AD }, true));
-    }
-  };
-}
-
-// src/rakip/paylasim.ts
-var EN_COK_PAYLASIM = 50;
-function macOzeti(m, telefon, ms) {
-  const taraflar = m.taraflar ?? [m.sahip, { telefon: m.rakipTelefon, ad: m.rakip }];
-  const ben = taraflar.findIndex((k) => k.telefon === telefon);
-  const durum = sonucDurumu(m, ms);
-  if (ben < 0 || durum === null || durum === "itiraz") return null;
-  const skor = skorHesapla(m.format, m.ilkServis, m.sayilar);
-  const kazanan = galip(m);
-  return {
-    ozet: {
-      id: m.id,
-      gun: m.yer.gun,
-      saat: m.yer.saat,
-      tesisAd: m.yer.tesisAd,
-      format: m.format,
-      setler: acikSetler(skor).map((x) => [x[ben], x[1 - ben]]),
-      sonuc: kazanan === null ? "berabere" : kazanan === ben ? "galibiyet" : "maglubiyet",
-      onayli: durum === "onaylandi"
-    },
-    rakip: taraflar[1 - ben]
-  };
-}
-function turnuvaMaciOzeti({ mac: m, turnuva: t2, tesisAd, taraflar }, telefon) {
-  const ben = taraflar.findIndex((k) => k.telefon === telefon);
-  if (ben < 0 || !m.sonuc || m.sonuc.hukmen || m.sonuc.kazanan === null || !m.yer) return null;
-  return {
-    ozet: {
-      id: m.id,
-      gun: m.yer.gun,
-      saat: m.yer.saat,
-      tesisAd,
-      format: macBicimi(t2, m),
-      setler: m.sonuc.setler.map((x) => [x[ben], x[1 - ben]]),
-      sonuc: m.sonuc.kazanan === ben ? "galibiyet" : "maglubiyet",
-      onayli: true,
-      turnuva: { id: t2.id, ad: t2.ad, asama: m.tur === 0 ? macAdi(m) : turAdi(m.tur) }
-    },
-    rakip: taraflar[1 - ben]
-  };
-}
-
 // src/rakip/ornekServis.ts
 var hata4 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
 var NEDEN = { dolu: "dolu", sinir: "sinir", "ucret-degisti": "ucret" };
@@ -1931,7 +2301,7 @@ function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipEkle, ca
       if (sonucDurumu(m, ms) !== "onaylandi") continue;
       for (const tel of m.taraflar ? m.taraflar.map((k) => k.telefon) : [m.sahip.telefon, m.rakipTelefon]) if (tel) sayi.set(tel, (sayi.get(tel) ?? 0) + 1);
     }
-    for (const { taraflar } of await turnuvaMaclari()) for (const { telefon } of taraflar) if (telefon) sayi.set(telefon, (sayi.get(telefon) ?? 0) + 1);
+    for (const { taraflar } of await turnuvaMaclari(kisi)) for (const { telefon } of taraflar) if (telefon) sayi.set(telefon, (sayi.get(telefon) ?? 0) + 1);
     return sayi;
   };
   const ozetler = async (telefon) => {
@@ -2274,23 +2644,998 @@ function ornekTakip({ depo, simdi, sirayla, tesisler, rezler }) {
     }
   };
 }
+
+// src/ani/kurallar.ts
+var EN_COK_ANI = 20;
+var EN_UZUN_VIDEO_SN = 30;
+
+// src/ani/ornekServis.ts
+var hata6 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+var cekilebilir = (m, ms) => macDurumu(m, ms) === "devam" || ms < m.sureSonu + UNUTULAN_MS;
+function ornekAni({ depo, simdi, sirayla, dosyaSil, maclar }) {
+  const anilar = koleksiyon(depo, "ani");
+  const gorunen = (m, telefon, hepsi) => {
+    const buMac = hepsi.filter((a) => a.macId === m.id);
+    const { oyuncu } = m;
+    return {
+      macId: m.id,
+      gun: m.yer.gun,
+      saat: m.yer.saat,
+      tesisAd: m.yer.tesisAd,
+      oyuncular: m.oyuncular,
+      skor: m.sayilar === "" ? "" : skorYazisi(skorHesapla(m.format, m.ilkServis, m.sayilar)),
+      anilar: buMac.filter((a) => oyuncu || a.ceken.telefon === telefon).map(({ id, tur, dosya, sure, zaman, ceken }) => ({ id, tur, dosya, sure, zaman, cekenAd: ceken.ad })),
+      oyuncu,
+      kalan: cekilebilir(m, simdi()) ? Math.max(0, EN_COK_ANI - buMac.length) : 0
+    };
+  };
+  return {
+    async mac(telefon, macId) {
+      const m = await maclar().mac(telefon, macId);
+      return m && gorunen(m, telefon, await anilar.hepsi({ macId }));
+    },
+    async liste(telefon) {
+      const kendi = await maclar().maclar(telefon);
+      if (kendi.length === 0) return [];
+      const hepsi = await anilar.hepsi({ macId: kendi.map((m) => m.id) });
+      const olan = new Set(hepsi.map((a) => a.macId));
+      return kendi.filter((m) => olan.has(m.id)).map((m) => gorunen(m, telefon, hepsi)).filter((x) => x.anilar.length > 0);
+    },
+    ekle: (kisi, macId, { tur, dosya, sure }) => sirayla(async () => {
+      const m = await maclar().mac(kisi.telefon, macId);
+      if (!m) throw hata6("Anı ekleyebilmek için maça katılmanız gerekmektedir.");
+      if (!cekilebilir(m, simdi())) throw hata6("Bu maç için çekim süresi sona ermiştir.");
+      if ((await anilar.hepsi({ macId })).filter((a2) => a2.macId === macId).length >= EN_COK_ANI) throw new RezervasyonHatasi("sinir", `Bir maça en fazla ${EN_COK_ANI} fotoğraf ve video eklenebilir.`);
+      const a = await anilar.ekle((id) => ({
+        id,
+        macId,
+        ceken: { telefon: kisi.telefon, ad: kisi.ad },
+        tur,
+        dosya,
+        zaman: simdi(),
+        ...tur === "video" && { sure: Math.min(EN_UZUN_VIDEO_SN, Math.max(1, Math.round(sure ?? 1))) }
+      }));
+      return a.id;
+    }),
+    sil: (telefon, id) => sirayla(async () => {
+      const a = await anilar.oku(id);
+      const m = a && await maclar().mac(telefon, a.macId);
+      if (!a || !m || a.ceken.telefon !== telefon && !m.oyuncu) throw hata6("Bu çekimi yalnızca çeken kişi veya maçın oyuncuları kaldırabilir.");
+      await anilar.sil(id);
+      dosyaSil(a.dosya);
+    })
+  };
+}
+
+// src/ders/izinler.ts
+var IZIN_UFKU = 365;
+var EN_COK_IZIN = 20;
+var izinli = (izinler, gun) => izinler.some((i) => gun >= i.bas && gun <= i.bit);
+function izinHatasi({ bas, bit }, mevcut, ms) {
+  const bugun = trSimdi(ms).gun;
+  if (bas > bit || bas < bugun || bit > gunEkle(bugun, IZIN_UFKU)) return "İzin tarihleri bugünden itibaren bir yıl içinde olmalıdır.";
+  if (mevcut.some((i) => bas <= i.bit && bit >= i.bas)) return "Seçtiğiniz tarihler mevcut bir izninizle çakışmaktadır.";
+  return mevcut.length >= EN_COK_IZIN ? `En fazla ${EN_COK_IZIN} izin kaydı eklenebilir.` : null;
+}
+
+// src/ders/antrenorServis.ts
+function ornekAntrenor({ simdi, sirayla, rezler, paketler, hocaliklar, notOku, notYaz, calisma, calismaYaz, izinOku, izinYaz }) {
+  const kendi = async (telefon) => {
+    const yerler = await hocaliklar(telefon);
+    return yerler.length === 0 ? [] : (await rezler.hepsi({ hoca: yerler })).filter((r) => yerler.some((y) => y.tesisId === r.tesisId && y.antrenorId === r.ders?.antrenorId));
+  };
+  const gorunen = async (antrenor, { telefon: _t, kod: _k, tutar: _u, ...r }) => {
+    const not = await notOku(r.id);
+    const gorur = not && (not.paylasildi || !not.yazan || not.yazan === antrenor);
+    return { ...r, not: gorur ? { metin: not.metin, paylasildi: not.paylasildi } : null };
+  };
+  const bul = async (telefon, id) => {
+    const r = (await kendi(telefon)).find((x) => x.id === id);
+    if (!r?.ders) throw new RezervasyonHatasi("degistirilemez", "Bu ders programınızda bulunmamaktadır.");
+    return { r, ders: r.ders };
+  };
+  return {
+    tesisler: hocaliklar,
+    program: async (telefon) => Promise.all((await kendi(telefon)).sort((a, b) => baslangicMs(a.gun, a.saat) - baslangicMs(b.gun, b.saat)).map((r) => gorunen(telefon, r))),
+    async ders(telefon, id) {
+      const hepsi = await kendi(telefon);
+      const r = hepsi.find((x) => x.id === id);
+      if (!r?.ders) return null;
+      const bas = baslangicMs(r.gun, r.saat);
+      const onceki = hepsi.filter((x) => x.telefon === r.telefon && x.kayit === "onayli" && baslangicMs(x.gun, x.saat) < bas).sort((a, b) => baslangicMs(b.gun, b.saat) - baslangicMs(a.gun, a.saat)).slice(0, 20);
+      const paket = await paketler.oku(r.ders.paketId);
+      return {
+        ders: await gorunen(telefon, r),
+        paket: paket ? { ders: paket.ders, kalan: say(paket, await rezler.hepsi({ paketId: paket.id })).kalan } : null,
+        onceki: await Promise.all(onceki.map((x) => gorunen(telefon, x)))
+      };
+    },
+    katilim: (telefon, id, katilim) => sirayla(async () => {
+      const { r, ders } = await bul(telefon, id);
+      if (!katilimBekler(r, simdi())) throw new RezervasyonHatasi("degistirilemez", "Katılım bilgisi yalnızca başlamış ve işlenmemiş derslere girilebilir.");
+      await rezler.yaz({ ...r, ders: { ...ders, katilim } });
+    }),
+    saatler: async (telefon) => Promise.all((await hocaliklar(telefon)).map(async (yer) => ({ yer, saatler: await calisma(yer.tesisId, yer.antrenorId) }))),
+    saatKaydet: (telefon, tesisId, h) => sirayla(async () => {
+      const yer = (await hocaliklar(telefon)).find((y) => y.tesisId === tesisId);
+      if (!yer) throw new RezervasyonHatasi("degistirilemez", "Bu tesiste antrenör olarak tanımlı değilsiniz.");
+      const sorun = saatHatasi(h);
+      if (sorun) throw new RezervasyonHatasi("gecersiz", sorun);
+      await calismaYaz(tesisId, yer.antrenorId, h);
+    }),
+    izinler: izinOku,
+    izinEkle: (telefon, { bas, bit }) => sirayla(async () => {
+      if ((await hocaliklar(telefon)).length === 0) throw new RezervasyonHatasi("degistirilemez", "Antrenör olarak tanımlı değilsiniz.");
+      const mevcut = await izinOku(telefon);
+      const sorun = izinHatasi({ bas, bit }, mevcut, simdi());
+      if (sorun) throw new RezervasyonHatasi("gecersiz", sorun);
+      await izinYaz(telefon, [...mevcut, { bas, bit }].sort((a, b) => a.bas < b.bas ? -1 : 1));
+    }),
+    izinKaldir: (telefon, bas) => sirayla(async () => izinYaz(telefon, (await izinOku(telefon)).filter((i) => i.bas !== bas))),
+    notKaydet: (telefon, id, not) => sirayla(async () => {
+      const { r } = await bul(telefon, id);
+      const metin = not.metin.trim();
+      if (metin.length > NOT_SINIRI) throw new RezervasyonHatasi("gecersiz", `Not en fazla ${NOT_SINIRI} karakter olabilir.`);
+      if (metin && r.kayit !== "onayli") throw new RezervasyonHatasi("degistirilemez", "İptal edilen derslere not eklenemez.");
+      await notYaz(id, { metin, paylasildi: metin !== "" && not.paylasildi, yazan: telefon });
+    })
+  };
+}
+
+// src/ders/ornekServis.ts
+var hata7 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+function ornekDers({ tesisler, simdi, sirayla, rezler, paketler, notOku, ayniHoca, calisma, antrenorIzinleri, ekle }) {
+  const ozetle = async (ipucu, uygun) => {
+    const liste = (await paketler.hepsi(ipucu)).filter(uygun);
+    const dersler = liste.length > 0 ? await rezler.hepsi({ paketId: liste.map((p) => p.id) }) : [];
+    return liste.reverse().map((paket) => ({ paket, sayim: say(paket, dersler) }));
+  };
+  const ayrinti = async (paket, uygun) => {
+    if (!paket || !uygun) return null;
+    const dersler = (await rezler.hepsi({ paketId: paket.id })).filter((r) => r.ders?.paketId === paket.id).sort((a, b) => baslangicMs(b.gun, b.saat) - baslangicMs(a.gun, a.saat));
+    return { paket, dersler, sayim: say(paket, dersler) };
+  };
+  const oyuncununki = async (telefon, id) => {
+    const p = await paketler.oku(id);
+    return ayrinti(p, p?.telefon === telefon);
+  };
+  const tesisinki = async (tesisId, id) => {
+    const p = await paketler.oku(id);
+    return ayrinti(p, p?.tesisId === tesisId);
+  };
+  const tesisPaketi = async (tesisId, id, kayit) => {
+    const a = await tesisinki(tesisId, id);
+    if (a?.paket.kayit !== kayit) throw hata7("Bu paketin durumu değişmiştir. Lütfen sayfayı yenileyiniz.");
+    return a.paket;
+  };
+  const tesisDersi = async (tesisId, id) => {
+    const r = await rezler.oku(id);
+    return r?.tesisId === tesisId && r.ders ? { r, ders: r.ders } : null;
+  };
+  async function secimiBul({ tesisId, ders, antrenorId }) {
+    const tesis = await tesisler().tesis(tesisId);
+    const secenek = tesis?.paketler.find((x) => x.ders === ders);
+    const antrenor = tesis?.antrenorler.find((x) => x.id === antrenorId);
+    if (!tesis || !secenek || !antrenor) throw hata7("Seçtiğiniz paket veya antrenör artık sunulmamaktadır.");
+    return { tesis, bilgi: { tesisId, tesisAd: tesis.ad, ders, fiyat: secenek.fiyat, antrenorId, antrenorAd: antrenor.ad } };
+  }
+  async function uygunlar(p, gun) {
+    const hoca = await ayniHoca(p.tesisId, p.antrenorId);
+    const [tesis, dolu, kayitlar, hafta, izinler] = await Promise.all([tesisler().tesis(p.tesisId), tesisler().doluSaatler(p.tesisId, gun), rezler.hepsi({ hoca, gun }), calisma(p.tesisId, p.antrenorId), antrenorIzinleri(p.tesisId, p.antrenorId)]);
+    if (!tesis) throw hata7("Tesis bulunamadı.");
+    if (hoca.length === 0 || p.sonGun === null || gun > p.sonGun || izinli(izinler, gun)) return { tesis, saatler: [] };
+    const ms = simdi();
+    const mesgul = new Set(kayitlar.filter((r) => r.gun === gun && acik(r, ms) && hoca.some((h) => h.tesisId === r.tesisId && h.antrenorId === r.ders?.antrenorId)).map((r) => r.saat));
+    const bul = /* @__PURE__ */ new Map();
+    for (const k of tesis.kortlar)
+      for (const saat of bosSaatler(tesis, k.id, gun, dolu, ms)) if (!mesgul.has(saat) && !bul.has(saat) && calisiyor(hafta, gun, saat)) bul.set(saat, { saat, kortId: k.id, kortAd: k.ad });
+    return { tesis, saatler: [...bul.values()].sort((a, b) => a.saat - b.saat) };
+  }
+  const baslamayanlar = async (paketId) => (await rezler.hepsi({ paketId })).filter((r) => r.ders?.paketId === paketId && r.kayit === "onayli" && simdi() < baslangicMs(r.gun, r.saat));
+  async function aktarma(tesisId, id, antrenorId) {
+    const paket = await tesisPaketi(tesisId, id, "aktif");
+    const antrenor = (await tesisler().tesis(tesisId))?.antrenorler.find((x) => x.id === antrenorId);
+    if (!antrenor || antrenorId === paket.antrenorId) throw hata7("Paketin aktarılacağı antrenör seçilmelidir.");
+    const hoca = await ayniHoca(tesisId, antrenorId);
+    const [dersler, hafta, izinler, hepsi] = await Promise.all([baslamayanlar(id), calisma(tesisId, antrenorId), antrenorIzinleri(tesisId, antrenorId), rezler.hepsi({ hoca })]);
+    const dolu = (r) => hepsi.some((x) => x.gun === r.gun && x.saat === r.saat && acik(x, simdi()) && hoca.some((h) => h.tesisId === x.tesisId && h.antrenorId === x.ders?.antrenorId));
+    const uygun = (r) => !dolu(r) && !izinli(izinler, r.gun) && calisiyor(hafta, r.gun, r.saat);
+    const plan = { aktarilan: dersler.filter(uygun).map((r) => r.id), iptal: dersler.filter((r) => !uygun(r)).map((r) => r.id) };
+    return { paket, antrenor, dersler, plan };
+  }
+  return {
+    oyuncu: {
+      paketler: (telefon) => ozetle({ kisi: telefon }, (p) => p.telefon === telefon && p.kayit !== "geri-cekildi"),
+      paket: oyuncununki,
+      talepEt: (kisi, secim) => sirayla(async () => {
+        const { tesis, bilgi } = await secimiBul(secim);
+        if (tesis.yayinda === false) throw hata7("Bu tesis şu anda paket talebi almamaktadır.");
+        if ((await paketler.hepsi({ kisi: kisi.telefon })).some((p) => p.telefon === kisi.telefon && p.tesisId === secim.tesisId && p.kayit === "talep")) {
+          throw new RezervasyonHatasi("sinir", "Bu tesiste yanıt bekleyen bir paket talebiniz bulunmaktadır.");
+        }
+        return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: "talep", sonGun: null, odeme: null }));
+      }),
+      talebiGeriCek: (telefon, id) => sirayla(async () => {
+        const a = await oyuncununki(telefon, id);
+        if (a?.paket.kayit !== "talep") throw hata7("Bu talep tesis tarafından yanıtlanmıştır.");
+        await paketler.yaz({ ...a.paket, kayit: "geri-cekildi" });
+      }),
+      async uygunSaatler(telefon, paketId, gun) {
+        const a = await oyuncununki(telefon, paketId);
+        return a?.paket.kayit === "aktif" ? (await uygunlar(a.paket, gun)).saatler : [];
+      },
+      dersAyir: (telefon, paketId, gun, saat) => sirayla(async () => {
+        const a = await oyuncununki(telefon, paketId);
+        if (!a || paketDurumu(a, simdi()) !== "aktif" || a.sayim.bos < 1) throw hata7("Paketinizde ayrılabilecek ders hakkı bulunmamaktadır.");
+        const { paket } = a;
+        const { tesis, saatler } = await uygunlar(paket, gun);
+        const yer = saatler.find((x) => x.saat === saat);
+        const kort = tesis.kortlar.find((k) => k.id === yer?.kortId);
+        if (!kort) throw new RezervasyonHatasi("dolu", "Seçtiğiniz saat artık uygun değildir. Lütfen farklı bir saat seçiniz.");
+        return ekle(tesis, kort, { telefon, ad: paket.ad }, { gun, saat }, {
+          kaynak: "uygulama",
+          kayit: "onayli",
+          sonYanit: null,
+          iptalSaat: tesis.dersIptalSaat,
+          ders: { paketId, antrenorId: paket.antrenorId, antrenorAd: paket.antrenorAd }
+        });
+      }),
+      uzatmaIste: (telefon, id) => sirayla(async () => {
+        const a = await oyuncununki(telefon, id);
+        if (!a || paketDurumu(a, simdi()) !== "suresi-doldu" || a.paket.uzatma) throw hata7("Bu paket için süre uzatma talebi oluşturulamamaktadır.");
+        await paketler.yaz({ ...a.paket, uzatma: "istendi" });
+      }),
+      async antrenorNotu(telefon, dersId) {
+        const r = await rezler.oku(dersId);
+        const not = r?.ders && r.telefon === telefon ? await notOku(dersId) : null;
+        return not?.paylasildi ? not.metin : null;
+      }
+    },
+    panel: {
+      paketler: (tesisId) => ozetle({ tesisId }, (p) => p.tesisId === tesisId && (p.kayit === "talep" || p.kayit === "aktif")),
+      paket: tesisinki,
+      tanimla: (tesisId, id, antrenorId, odeme) => sirayla(async () => {
+        const p = await tesisPaketi(tesisId, id, "talep");
+        const tesis = await tesisler().tesis(tesisId);
+        const antrenor = tesis?.antrenorler.find((x) => x.id === antrenorId);
+        if (!tesis || !antrenor) throw hata7("Seçtiğiniz antrenör artık tanımlı değildir.");
+        await paketler.yaz({ ...p, antrenorId, antrenorAd: antrenor.ad, kayit: "aktif", odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) });
+      }),
+      dogrudanTanimla: (kisi, secim, odeme) => sirayla(async () => {
+        const { tesis, bilgi } = await secimiBul(secim);
+        return paketler.ekle((id) => ({ id, telefon: kisi.telefon, ad: kisi.ad, ...bilgi, kayit: "aktif", odeme, sonGun: gunEkle(trSimdi(simdi()).gun, tesis.paketGun) }));
+      }),
+      reddet: (tesisId, id) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "talep"), kayit: "reddedildi" })),
+      odemeAl: (tesisId, id, odeme) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "aktif"), odeme })),
+      uzat: (tesisId, id, gun) => sirayla(async () => {
+        const { uzatma: _, ...p } = await tesisPaketi(tesisId, id, "aktif");
+        const bugun = trSimdi(simdi()).gun;
+        await paketler.yaz({ ...p, sonGun: gunEkle(p.sonGun && p.sonGun > bugun ? p.sonGun : bugun, gun) });
+      }),
+      uzatmayiReddet: (tesisId, id) => sirayla(async () => paketler.yaz({ ...await tesisPaketi(tesisId, id, "aktif"), uzatma: "reddedildi" })),
+      aktarmaPlani: async (tesisId, id, antrenorId) => (await aktarma(tesisId, id, antrenorId)).plan,
+      antrenorDegistir: (tesisId, id, antrenorId, gorulen) => sirayla(async () => {
+        const { paket, antrenor, dersler, plan } = await aktarma(tesisId, id, antrenorId);
+        if (JSON.stringify(plan) !== JSON.stringify(gorulen)) throw new RezervasyonHatasi("plan-degisti", "Paketin dersleri bu sırada değişmiştir. Lütfen antrenörü yeniden seçiniz.");
+        await paketler.yaz({ ...paket, antrenorId, antrenorAd: antrenor.ad });
+        for (const r of dersler) await rezler.yaz(plan.aktarilan.includes(r.id) ? { ...r, ders: { ...r.ders, antrenorId, antrenorAd: antrenor.ad } } : { ...r, kayit: "iptal", iptalEden: "tesis" });
+      }),
+      iptal: (tesisId, id) => sirayla(async () => {
+        const a = await tesisinki(tesisId, id);
+        if (a?.paket.kayit !== "aktif" || paketDurumu(a, simdi()) === "tamamlandi") throw hata7("Bu paket iptal edilememektedir.");
+        const { uzatma: _, ...p } = a.paket;
+        await paketler.yaz({ ...p, kayit: "iptal" });
+        for (const r of await baslamayanlar(id)) await rezler.yaz({ ...r, kayit: "iptal", iptalEden: "tesis" });
+      }),
+      isaretlenecek: async (tesisId) => (await rezler.hepsi({ tesisId, ders: true })).filter((r) => r.tesisId === tesisId && katilimBekler(r, simdi())).sort((a, b) => baslangicMs(a.gun, a.saat) - baslangicMs(b.gun, b.saat)),
+      katilim: (tesisId, dersId, katilim) => sirayla(async () => {
+        const d = await tesisDersi(tesisId, dersId);
+        if (!d || !katilimBekler(d.r, simdi())) throw hata7("Katılım bilgisi yalnızca başlamış ve işlenmemiş derslere girilebilir.");
+        await rezler.yaz({ ...d.r, ders: { ...d.ders, katilim } });
+      }),
+      iade: (tesisId, dersId) => sirayla(async () => {
+        const d = await tesisDersi(tesisId, dersId);
+        if (!d || !dersDustu(d.r)) throw hata7("Bu ders paketten düşülmemiştir.");
+        await rezler.yaz({ ...d.r, ders: { ...d.ders, iade: true } });
+      })
+    }
+  };
+}
+
+// src/turnuva/macServisi.ts
+var SAAT_MS5 = 36e5;
+var HABER_MS = 12 * SAAT_MS5;
+var hata8 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuvaYaz, turnuvalar, kayitlari, basvuruYaz, mesgulSaatler: mesgulSaatler2 }) {
+  const bellek = /* @__PURE__ */ new Map();
+  const adetAnahtari = (id) => `tmac_${id}_adet`;
+  const maclari = async (id) => {
+    if (depo.turnuvaMaclari) return depo.turnuvaMaclari(id);
+    const hazir = bellek.get(id);
+    if (hazir) return hazir;
+    const adet = Number(await depo.oku(adetAnahtari(id)) ?? 0);
+    const liste = await Promise.all(Array.from({ length: adet }, async (_, i) => JSON.parse(await depo.oku(`tmac_${id}-${i + 1}`))));
+    bellek.set(id, liste);
+    return liste;
+  };
+  const yaz = async (m) => {
+    if (depo.turnuvaMaclari) return depo.yaz(`tmac_${m.id}`, JSON.stringify(m));
+    const liste = await maclari(m.turnuvaId);
+    await depo.yaz(`tmac_${m.id}`, JSON.stringify(m));
+    bellek.set(m.turnuvaId, liste.map((x) => x.id === m.id ? m : x));
+  };
+  const hepsiniYaz = async (id, yeni, onceki = []) => {
+    const eklenen = yeni.map((m, i) => ({ ...m, turnuvaId: id, id: `${id}-${onceki.length + i + 1}` }));
+    await Promise.all(eklenen.map((m) => depo.yaz(`tmac_${m.id}`, JSON.stringify(m))));
+    await depo.yaz(adetAnahtari(id), String(onceki.length + eklenen.length));
+    if (!depo.turnuvaMaclari) bellek.set(id, [...onceki, ...eklenen]);
+  };
+  const suren = async (tesisId) => (await turnuvalar({ tesisId })).filter((t2) => t2.tesisId === tesisId && t2.program && !t2.iptal);
+  const tesisMaclari = async (tesisId, gun) => (await Promise.all((await suren(tesisId)).map(async (t2) => (await maclari(t2.id)).filter((m) => m.yer && (!gun || m.yer.gun === gun)).map((m) => ({ t: t2, m }))))).flat();
+  const tesisin = async (tesisId, id) => {
+    const t2 = await turnuvaOku(id);
+    if (t2?.tesisId !== tesisId) throw hata8("Bu turnuva tesisinize ait değildir.");
+    if (t2.iptal) throw hata8("İptal edilmiş turnuvada bu işlem yapılamaz.");
+    return t2;
+  };
+  const programli = async (tesisId, id, macId, yayinda = true) => {
+    const t2 = await tesisin(tesisId, id);
+    const m = (await maclari(id)).find((x) => x.id === macId);
+    if (!m || !t2.program) throw hata8("Maç bulunamadı.");
+    if (yayinda && t2.program !== "yayinda") throw hata8("Bu işlem için maç programı yayımlanmış olmalıdır.");
+    return { t: t2, m };
+  };
+  const bosluk = async (t2, gunler, haric) => {
+    const tesis = await tesisler().tesis(t2.tesisId);
+    if (!tesis) throw hata8("Tesis bulunamadı.");
+    const ms = simdi();
+    return Object.fromEntries(await Promise.all(gunler.map(async (gun) => {
+      const dolu = await tesisler().doluSaatler(t2.tesisId, gun);
+      const kendi = haric?.yer?.gun === gun && kortuTutar(haric, ms) ? macSaatleri(t2, haric) : [];
+      const kalan = Object.fromEntries(Object.entries(dolu).map(([k, s]) => [k, k === haric?.yer?.kortId ? s.filter((x) => !kendi.includes(x)) : s]));
+      return [gun, tesis.kortlar.map((k) => ({ id: k.id, ad: k.ad, saatler: new Set(bosSaatler(tesis, k.id, gun, kalan, ms)) }))];
+    })));
+  };
+  const oynanacak = (t2, liste, haric) => liste.flatMap((m) => m.yer && m.id !== haric && m.sonuc?.hukmen !== "cekildi" ? [{ oyuncular: m.oyuncular, gun: m.yer.gun, saat: m.yer.saat, sure: macSuresi(t2, m) }] : []);
+  const uygunluk = async (t2, kayitlar) => {
+    const m = new Map(kayitlar.map((b) => [b.id, b]));
+    const telefonlar = kayitlar.map((b) => b.telefon).filter(Boolean);
+    const mesgul = await mesgulSaatler2(telefonlar);
+    for (const d of await turnuvalar({ kisi: telefonlar })) {
+      if (d.id === t2.id || d.program !== "yayinda" || d.iptal) continue;
+      const digerKayitlar = new Map((await kayitlari(d.id)).map((b) => [b.id, b.telefon]));
+      for (const x of await maclari(d.id)) if (x.yer && !x.sonuc) for (const o of x.oyuncular) for (const saat of macSaatleri(d, x)) mesgul.get(digerKayitlar.get(o ?? "") ?? "")?.add(`${x.yer.gun}|${saat}`);
+    }
+    return (id, gun, saat) => musait(m.get(id).musaitlik, gun, saat) && !mesgul.get(m.get(id).telefon)?.has(`${gun}|${saat}`);
+  };
+  const elemeKisi = (t2, liste, kategoriId) => {
+    const grup = Math.max(0, ...liste.filter((m) => m.kategoriId === kategoriId && m.tur === 0).map((m) => m.grup)) + 1;
+    return grup * cikanSayisi(t2, grup);
+  };
+  async function bekleyenleriYerlestir(t2) {
+    const liste = await maclari(t2.id);
+    const bekleyen = liste.filter(saatBekler);
+    const ms = simdi();
+    const bas = bugunden(t2.bas, ms);
+    if (bekleyen.length === 0 || bas > t2.bit) return 0;
+    const gunler = turnuvaGunleri({ bas, bit: t2.bit });
+    const [bos, kayitlar] = await Promise.all([bosluk(t2, gunler), kayitlari(t2.id)]);
+    const yerler = yerlestir(
+      bekleyen.map((m) => {
+        const son = sonGun(t2, m, elemeKisi(t2, liste, m.kategoriId));
+        const turSayisi = Math.max(...liste.filter((x) => x.tur === 0 && x.kategoriId === m.kategoriId && x.grup === m.grup).map((x) => x.sira)) + 1;
+        const onceki = m.tur === 0 ? [] : liste.filter((x) => x.kategoriId === m.kategoriId && (x.tur === m.tur * 2 ? x.sira >> 1 === m.sira : false) && x.yer && x.sonuc?.hukmen !== "cekildi");
+        const enErken = Math.max(ms + HABER_MS, ...onceki.map((x) => macBasi(x) + (macSuresi(t2, x) + 1) * SAAT_MS5));
+        return { id: m.id, oyuncular: m.oyuncular, sure: macSuresi(t2, m), enErken, enGec: son, hedef: m.tur === 0 && son > bas ? hedefGun(bas, son, m.sira, turSayisi) : bas };
+      }),
+      { gunler, bos, musait: await uygunluk(t2, kayitlar), mevcut: oynanacak(t2, liste) }
+    );
+    for (const m of bekleyen) if (yerler.has(m.id)) await yaz({ ...m, yer: yerler.get(m.id) });
+    return yerler.size;
+  }
+  async function sonuclandir(t2, m, sonuc) {
+    const liste = await maclari(t2.id);
+    const ayni = liste.filter((x) => x.kategoriId === m.kategoriId);
+    if (m.tur === 0 && ayni.some((x) => x.tur > 0)) throw hata8("Eleme tablosu oluşturulduğu için grup maçlarının sonucu değiştirilemez.");
+    const sonraki = m.tur > 2 ? ayni.find((x) => x.tur === m.tur / 2 && x.sira === m.sira >> 1) : void 0;
+    const gecen = sonuc.kazanan === null ? null : m.oyuncular[sonuc.kazanan];
+    const degisir = sonraki && sonraki.oyuncular[m.sira % 2] !== gecen;
+    if (degisir && sonraki.sonuc) throw hata8("Bir sonraki turun maçı sonuçlandığı için kazanan değiştirilemez.");
+    await yaz({ ...m, sonuc });
+    if (!degisir) return;
+    const { geldi: _g, degisiklik: _d, erteleyen: _e, ...sade3 } = sonraki;
+    const yeni = { ...sade3, yer: null, oyuncular: m.sira % 2 === 0 ? [gecen, sonraki.oyuncular[1]] : [sonraki.oyuncular[0], gecen] };
+    await yaz(yeni);
+    await cekileniEle(t2, yeni);
+  }
+  async function cekileniEle(t2, m) {
+    if (m.sonuc || m.oyuncular.includes(null)) return;
+    const kayitlar = await kayitlari(t2.id);
+    const yan = m.oyuncular.findIndex((o) => kayitlar.find((b) => b.id === o)?.durum === "cekildi");
+    if (yan < 0) return;
+    const kazanan = 1 - yan;
+    await sonuclandir(t2, m, { setler: hukmenSkoru(macBicimi(t2, m), kazanan), kazanan, hukmen: "cekildi" });
+  }
+  const baslamis = (m) => {
+    if (m.oyuncular.includes(null)) throw hata8("Maçın oyuncuları henüz belli değildir.");
+    if (!m.yer) throw hata8("Önce maçın gününü ve saatini belirleyiniz.");
+    if (simdi() < macBasi(m)) throw hata8("Maç saati gelmeden sonuç kaydedilemez. Maç öne alındıysa önce saatini değiştiriniz.");
+  };
+  const panel = {
+    async kuraCek(tesisId, id, seriler) {
+      const t2 = await tesisin(tesisId, id);
+      if (t2.program === "yayinda") throw hata8("Yayımlanan maç programı yeniden oluşturulamaz.");
+      if (turnuvaDurumu(t2, simdi()) === "bitti") throw hata8("Turnuva tarihleri sona ermiştir. Önce bitiş tarihini ileri alınız.");
+      const kayitlar = await kayitlari(id);
+      if (kayitlar.some((b) => b.durum === "bekliyor")) throw hata8("Önce onay bekleyen kayıtları sonuçlandırınız.");
+      const maclar = t2.kategoriler.flatMap((k) => {
+        const oyuncular = kayitlar.filter((b) => b.durum === "onayli" && b.kategoriId === k.id).map((b) => b.id);
+        if (oyuncular.length === 0) return [];
+        if (oyuncular.length < EN_AZ_OYUNCU2) throw hata8(`${k.ad} kategorisinde en az ${EN_AZ_OYUNCU2} onaylı oyuncu bulunmalıdır. Oyuncuları başka bir kategoriye taşıyabilirsiniz.`);
+        return kuraCek(oyuncular, seriler, grupSayisi(k, oyuncular.length), rastgele).flatMap((grup, g) => grupTurlari(grup).flatMap((tur, sira) => tur.map((o) => ({ kategoriId: k.id, tur: 0, grup: g, sira, oyuncular: o, yer: null }))));
+      });
+      if (maclar.length === 0) throw hata8("Turnuvada onaylı oyuncu bulunmamaktadır.");
+      const taslak = { ...t2, program: "taslak" };
+      await turnuvaYaz(taslak);
+      await hepsiniYaz(id, maclar);
+      await bekleyenleriYerlestir(taslak);
+    },
+    async taslakSil(tesisId, id) {
+      const t2 = await tesisin(tesisId, id);
+      if (t2.program !== "taslak") throw hata8("Silinecek bir taslak bulunmamaktadır.");
+      await turnuvaYaz({ ...t2, program: void 0 });
+      await hepsiniYaz(id, []);
+    },
+    async yayimla(tesisId, id) {
+      const t2 = await tesisin(tesisId, id);
+      if (t2.program !== "taslak") throw hata8("Yayımlanacak bir taslak bulunmamaktadır.");
+      if (turnuvaDurumu(t2, simdi()) === "bitti") throw hata8("Turnuva tarihleri sona ermiştir. Önce bitiş tarihini ileri alınız.");
+      const gecen = (await maclari(id)).filter((m) => m.yer && macBasi(m) <= simdi()).length;
+      if (gecen > 0) throw hata8(`Taslaktaki ${gecen} maçın saati geçmiştir. Bu maçlara yeni saat belirleyiniz veya yeniden kura çekiniz.`);
+      await turnuvaYaz({ ...t2, program: "yayinda" });
+    },
+    async elemeKur(tesisId, id, kategoriId) {
+      const t2 = await tesisin(tesisId, id);
+      const [liste, kayitlar] = await Promise.all([maclari(id), kayitlari(id)]);
+      const grupMaclari = liste.filter((m) => m.kategoriId === kategoriId && m.tur === 0);
+      if (t2.program !== "yayinda" || grupMaclari.length === 0) throw hata8("Bu kategorinin maç programı yayımlanmamıştır.");
+      if (liste.some((m) => m.kategoriId === kategoriId && m.tur > 0)) throw hata8("Eleme tablosu daha önce oluşturulmuştur.");
+      if (grupMaclari.some((m) => !m.sonuc)) throw hata8("Eleme tablosu, bütün grup maçları sonuçlandığında oluşturulabilir.");
+      const cekilen = kayitlar.filter((b) => b.durum === "cekildi").map((b) => b.id);
+      const grup = Math.max(...grupMaclari.map((m) => m.grup)) + 1;
+      const cikanlar = Array.from({ length: grup }, (_, g) => grupTablosu(grupMaclari.filter((m) => m.grup === g), cekilen).map((x) => x.id).filter((o) => !cekilen.includes(o)).slice(0, cikanSayisi(t2, grup))).filter((g) => g.length > 0);
+      if (cikanlar.flat().length < 2) throw hata8("Eleme tablosu için en az 2 oyuncu gerekmektedir.");
+      await hepsiniYaz(id, elemeMaclari(elemeYerleri(cikanlar)).map((m) => ({ ...m, kategoriId, grup: 0, yer: null })), liste);
+      await bekleyenleriYerlestir(t2);
+    },
+    otomatikYerlestir: async (tesisId, id) => bekleyenleriYerlestir(await tesisin(tesisId, id)),
+    async macSaatleri(tesisId, id, macId, gun) {
+      const { t: t2, m } = await programli(tesisId, id, macId, false);
+      const [bos, kayitlar] = await Promise.all([bosluk(t2, [gun], m), kayitlari(id)]);
+      const uygun = await uygunluk(t2, kayitlar);
+      const saatler = (saat) => Array.from({ length: macSuresi(t2, m) }, (_, i) => saat + i);
+      return Array.from({ length: 24 }, (_, saat) => ({
+        saat,
+        kortlar: bos[gun].filter((k) => saatler(saat).every((x) => k.saatler.has(x))).map(({ id: k, ad }) => ({ id: k, ad })),
+        uygun: m.oyuncular.map((o) => o === null || saatler(saat).every((x) => uygun(o, gun, x)))
+      })).filter((x) => x.kortlar.length > 0);
+    },
+    async macTasi(tesisId, id, macId, { kortId, gun, saat }, kim, aciklama) {
+      const { t: t2, m } = await programli(tesisId, id, macId, false);
+      const liste = await maclari(id);
+      if (m.sonuc) throw hata8("Sonuçlanan maçın saati değiştirilemez.");
+      if (m.oyuncular.includes(null)) throw hata8("Maçın oyuncuları henüz belli değildir.");
+      if (gun < t2.bas || gun > gunEkle(t2.bit, EK_GUN)) throw hata8("Maç, turnuva tarihleri dışında bir güne yazılamaz.");
+      if (kim !== null) {
+        if (yani(m, kim) === null) throw hata8("Oyuncu bu maçta yer almamaktadır.");
+        if (kalanErteleme(t2, liste, kim, m.tur) === 0) throw hata8("Oyuncunun bu dönem için erteleme hakkı kalmamıştır.");
+      }
+      const sure = macSuresi(t2, m);
+      const kort = (await bosluk(t2, [gun], m))[gun].find((k) => k.id === kortId);
+      if (!kort || !Array.from({ length: sure }, (_, i) => saat + i).every((x) => kort.saatler.has(x))) throw new RezervasyonHatasi("dolu", "Seçtiğiniz saat artık uygun değildir. Lütfen farklı bir saat seçiniz.");
+      const cakisan = oynanacak(t2, liste, m.id).some((x) => x.gun === gun && m.oyuncular.some((o) => x.oyuncular.includes(o)) && saat < x.saat + x.sure && x.saat < saat + sure);
+      if (cakisan) throw hata8("Oyunculardan birinin aynı saatte başka bir turnuva maçı bulunmaktadır.");
+      const bas = baslangicMs(gun, saat);
+      const onceki = liste.filter((x) => m.tur > 0 && x.kategoriId === m.kategoriId && x.tur === m.tur * 2 && x.sira >> 1 === m.sira && x.yer && x.sonuc?.hukmen !== "cekildi");
+      if (onceki.some((x) => macBasi(x) + macSuresi(t2, x) * SAAT_MS5 > bas)) throw hata8("Maç, bir önceki turun maçlarından sonraya yazılmalıdır.");
+      const metin = aciklama.trim().slice(0, 200);
+      const eski = m.yer ?? m.degisiklik?.eski;
+      await yaz({
+        ...m,
+        geldi: void 0,
+        yer: { kortId, kortAd: kort.ad, gun, saat },
+        ...t2.program === "yayinda" && eski ? { degisiklik: { eski, ...kim ? { kim } : {}, ...metin || !m.yer && m.degisiklik?.aciklama ? { aciklama: metin || m.degisiklik?.aciklama } : {} } } : {},
+        ...kim ? { erteleyen: [...m.erteleyen ?? [], kim] } : {}
+      });
+    },
+    async gelisKaydet(tesisId, id, macId, yan, geldi) {
+      const { m } = await programli(tesisId, id, macId);
+      if (m.sonuc) throw hata8("Maç sonuçlandığı için geliş kaydı değiştirilemez.");
+      if (m.yer?.gun !== trSimdi(simdi()).gun) throw hata8("Geliş kaydı yalnızca maç günü yapılabilir.");
+      const yeni = [...m.geldi ?? [false, false]];
+      yeni[yan] = geldi;
+      await yaz({ ...m, geldi: yeni });
+    },
+    async skorKaydet(tesisId, id, macId, setler) {
+      const { t: t2, m } = await programli(tesisId, id, macId);
+      baslamis(m);
+      const kazanan = skorKazanani(macBicimi(t2, m), setler);
+      if (kazanan === null) throw new RezervasyonHatasi("gecersiz", "Girilen skor maç biçimine uygun değildir.");
+      await sonuclandir(t2, m, { setler, kazanan });
+      await bekleyenleriYerlestir(t2);
+    },
+    async hukmenKaydet(tesisId, id, macId, kaybeden, neden) {
+      const { t: t2, m } = await programli(tesisId, id, macId);
+      baslamis(m);
+      if (neden === "gelmedi") {
+        if (simdi() < macBasi(m) + t2.beklemeDakika * 6e4) throw hata8(`Hükmen mağlubiyet, maç saatinden ${t2.beklemeDakika} dakika sonra kaydedilebilir.`);
+        if (kaybeden === "ikisi" ? m.geldi?.some(Boolean) : m.geldi?.[kaybeden]) throw hata8("Geldiği kaydedilen oyuncu için gelmeme nedeniyle hükmen mağlubiyet verilemez.");
+        if (kaybeden !== "ikisi" && !m.geldi?.[1 - kaybeden]) throw hata8("Önce tesiste bulunan oyuncunun geldiğini kaydediniz.");
+      }
+      if (kaybeden === "ikisi" && (m.tur > 0 || neden !== "gelmedi")) throw hata8("Eleme maçında tura geçecek oyuncu belirlenmelidir.");
+      const kazanan = kaybeden === "ikisi" ? null : 1 - kaybeden;
+      await sonuclandir(t2, m, { setler: hukmenSkoru(macBicimi(t2, m), kazanan), kazanan, hukmen: neden });
+      await bekleyenleriYerlestir(t2);
+    },
+    async yedekAl(tesisId, id, cekilenId, yedekId) {
+      const t2 = await tesisin(tesisId, id);
+      const [liste, kayitlar] = await Promise.all([maclari(id), kayitlari(id)]);
+      const cekilen = kayitlar.find((b) => b.id === cekilenId);
+      const yedek = kayitlar.find((b) => b.id === yedekId);
+      const maclar = liste.filter((m) => yani(m, cekilenId) !== null);
+      if (cekilen?.durum !== "cekildi" || yedek?.durum !== "yedek" || yedek.kategoriId !== cekilen.kategoriId) throw hata8("Bu oyuncunun yerine geçebilecek bir yedek bulunmamaktadır.");
+      if (!yedekGecebilir(liste, cekilenId)) throw hata8("Maçlarına başlanan oyuncunun yerine yedek alınamaz.");
+      const ms = simdi();
+      const uygun = await uygunluk(t2, kayitlar);
+      const bos = await bosluk(t2, [...new Set(maclar.flatMap((m) => m.yer ? [m.yer.gun] : []))]);
+      for (const { sonuc: _s, geldi: _g, ...m } of maclar) {
+        const kalir = m.yer && ms < macBasi(m) && macSaatleri(t2, m).every((x) => uygun(yedekId, m.yer.gun, x) && bos[m.yer.gun].find((k) => k.id === m.yer.kortId)?.saatler.has(x));
+        await yaz({ ...m, yer: kalir ? m.yer : null, oyuncular: m.oyuncular.map((o) => o === cekilenId ? yedekId : o) });
+      }
+      await basvuruYaz({ ...yedek, durum: "onayli" });
+      await bekleyenleriYerlestir(t2);
+    }
+  };
+  const oyuncunun = async (t2, b, macId) => {
+    const liste = await maclari(t2.id);
+    const m = liste.find((x) => x.id === macId);
+    if (t2.program !== "yayinda" || !m || yani(m, b.id) === null) throw hata8("Maç bulunamadı.");
+    const engel = ertelemeEngeli(t2, liste, m, b.id, simdi());
+    if (engel) throw hata8(engel);
+    return { liste, m };
+  };
+  const ertelemeSecenekleri = async (t2, b, macId) => {
+    const { liste, m } = await oyuncunun(t2, b, macId);
+    const son = sonGun(t2, m, elemeKisi(t2, liste, m.kategoriId));
+    const gunler = turnuvaGunleri({ bas: m.yer.gun, bit: son });
+    const [bos, kayitlar] = await Promise.all([bosluk(t2, gunler), kayitlari(t2.id)]);
+    const uygun = await uygunluk(t2, kayitlar);
+    const sure = macSuresi(t2, m);
+    const mevcut = oynanacak(t2, liste, m.id);
+    return {
+      m,
+      secenekler: gunler.map((gun) => ({
+        gun,
+        saatler: Array.from({ length: 25 - sure }, (_, saat) => {
+          const dilim = Array.from({ length: sure }, (_x, i) => saat + i);
+          const kort = bos[gun].find((k) => dilim.every((x) => k.saatler.has(x)));
+          return kort && baslangicMs(gun, saat) > macBasi(m) && dilim.every((x) => m.oyuncular.every((o) => uygun(o, gun, x))) && dinlenmis(m.oyuncular, gun, saat, sure, mevcut, true) ? { saat, kort } : null;
+        }).filter((x) => x !== null)
+      })).filter((x) => x.saatler.length > 0)
+    };
+  };
+  return {
+    maclari,
+    panel,
+    ertelemeSaatleri: async (t2, b, macId) => (await ertelemeSecenekleri(t2, b, macId)).secenekler.map(({ gun, saatler }) => ({ gun, saatler: saatler.map((x) => x.saat) })),
+    async ertele(t2, b, macId, { gun, saat }, neden) {
+      if (neden.trim().length < 3) throw new RezervasyonHatasi("gecersiz", "Mazeretinizi yazmanız gerekmektedir.");
+      const { m, secenekler } = await ertelemeSecenekleri(t2, b, macId);
+      const yeni = secenekler.find((x) => x.gun === gun)?.saatler.find((x) => x.saat === saat);
+      if (!yeni) throw new RezervasyonHatasi("dolu", "Seçtiğiniz saat artık uygun değildir. Lütfen farklı bir saat seçiniz.");
+      await yaz({ ...m, yer: { kortId: yeni.kort.id, kortAd: yeni.kort.ad, gun, saat }, degisiklik: { eski: m.yer, kim: b.id, kendisi: true, aciklama: neden.trim().slice(0, 200) }, erteleyen: [...m.erteleyen ?? [], b.id] });
+    },
+    /** Kaydı çekildi olarak yazılmış oyuncunun kalan maçları rakiplerine geçer. */
+    async cekildi(t2, basvuruId) {
+      for (const { id } of (await maclari(t2.id)).filter((m) => yani(m, basvuruId) !== null)) await cekileniEle(t2, (await maclari(t2.id)).find((m) => m.id === id));
+      await bekleyenleriYerlestir(t2);
+    },
+    async doluSaatler(tesisId, gun) {
+      const sonuc = {};
+      for (const { t: t2, m } of await tesisMaclari(tesisId, gun)) if (kortuTutar(m, simdi())) (sonuc[m.yer.kortId] ??= []).push(...macSaatleri(t2, m));
+      return sonuc;
+    },
+    async takvim(tesisId, gun) {
+      const maclar = (await tesisMaclari(tesisId, gun)).filter(({ m }) => kortuTutar(m, simdi()));
+      const adlar = await adlari(maclar.map((x) => x.t.id));
+      return maclar.flatMap(({ t: t2, m }) => macSaatleri(t2, m).map((saat) => ({ macId: m.id, kortId: m.yer.kortId, saat, ad: m.oyuncular.map((o) => adlar[`${t2.id}|${o}`] ?? "").join(" - "), bitti: Boolean(m.sonuc) })));
+    },
+    /** Kapatılacak kortlardaki sonuçlanmamış maçlar. */
+    async etkilenen(tesisId, gun, kortIdler, bas, bit) {
+      const maclar = (await tesisMaclari(tesisId, gun)).filter(({ t: t2, m }) => !m.sonuc && kortIdler.includes(m.yer.kortId) && macSaatleri(t2, m).some((x) => x >= bas && x < bit));
+      const adlar = await adlari(maclar.map((x) => x.t.id));
+      return maclar.map(({ t: t2, m }) => ({ id: m.id, ad: m.oyuncular.map((o) => adlar[`${t2.id}|${o}`] ?? "").join(" - "), saatler: macSaatleri(t2, m), kortAd: m.yer.kortAd, basladi: simdi() >= macBasi(m) }));
+    },
+    /** Kort kapandığında maçı taşır; uygun kort yoksa maç saat bekler ve kimsenin hakkından düşmez. */
+    async kortDegistir(macId, kort, neden) {
+      const m = (await maclari(macId.slice(0, macId.lastIndexOf("-")))).find((x) => x.id === macId);
+      if (!m?.yer) return;
+      const metin = `Kort ${NEDENIYLE[neden]} kapatılmıştır.`;
+      await yaz({ ...m, geldi: void 0, yer: kort ? { ...m.yer, kortId: kort.id, kortAd: kort.ad } : null, degisiklik: { eski: m.yer, aciklama: metin } });
+    },
+    /** Oyuncunun o günkü oynanacak maçları. */
+    async oyuncuMaclari(telefon, gun) {
+      const sonuc = [];
+      for (const t2 of await turnuvalar({ kisi: telefon })) {
+        if (t2.program !== "yayinda" || t2.iptal) continue;
+        const b = (await kayitlari(t2.id)).find((x) => x.telefon === telefon && x.durum === "onayli");
+        const tesis = b && await tesisler().tesis(t2.tesisId);
+        if (!b || !tesis) continue;
+        for (const m of await maclari(t2.id)) if (!m.sonuc && m.yer?.gun === gun && yani(m, b.id) !== null) sonuc.push({ ad: `${t2.ad} maçı`, yer: tesis.ad, saatler: macSaatleri(t2, m) });
+      }
+      return sonuc;
+    },
+    /** Saati gelmemiş ve sonuçlanmamış maçlar. */
+    async yaklasan(tesisId) {
+      const maclar = (await tesisMaclari(tesisId)).filter(({ m }) => !m.sonuc && macBasi(m) > simdi());
+      const adlar = await adlari(maclar.map((x) => x.t.id));
+      return maclar.map(({ t: t2, m }) => ({ ad: m.oyuncular.map((o) => adlar[`${t2.id}|${o}`] ?? "").join(" - "), kortAd: m.yer.kortAd, gun: m.yer.gun, saat: m.yer.saat, sure: macSuresi(t2, m) }));
+    },
+    async bekleyenMacKortu(tesisId, kalan) {
+      return (await tesisMaclari(tesisId)).find(({ m }) => !m.sonuc && macBasi(m) > simdi() && !kalan.has(m.yer.kortId))?.m.yer.kortAd;
+    }
+  };
+  async function adlari(idler) {
+    return Object.fromEntries((await Promise.all([...new Set(idler)].map(async (id) => (await kayitlari(id)).map((b) => [`${id}|${b.id}`, b.ad])))).flat());
+  }
+}
+
+// src/turnuva/ornekServis.ts
+var hata9 = (metin) => new RezervasyonHatasi("degistirilemez", metin);
+var gecersiz2 = (metin) => {
+  if (metin) throw new RezervasyonHatasi("gecersiz", metin);
+};
+function ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler: mesgulSaatler2 }) {
+  const turnuvalar = koleksiyon(depo, "turnuva");
+  const basvurular = koleksiyon(depo, "turnuvakayit");
+  const kayitlari = async (id) => (await basvurular.hepsi({ turnuvaId: id })).filter((b) => b.turnuvaId === id);
+  const mac = macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku: turnuvalar.oku, turnuvaYaz: turnuvalar.yaz, turnuvalar: turnuvalar.hepsi, kayitlari, basvuruYaz: basvurular.yaz, mesgulSaatler: mesgulSaatler2 });
+  const gorunum = async (t2, telefon, kayitlar) => {
+    const tesis = await tesisler().tesis(t2.tesisId);
+    const son = kayitlar.findLast((b) => b.turnuvaId === t2.id && b.telefon === telefon);
+    if (!tesis || (tesis.yayinda === false || t2.iptal) && !son) return null;
+    const { telefon: _, ...kendi } = son ?? { telefon };
+    const maclar = t2.program === "yayinda" ? await mac.maclari(t2.id) : [];
+    const oynayan = new Set(maclar.flatMap((m) => m.oyuncular));
+    return {
+      turnuva: t2,
+      yer: { tesisAd: tesis.ad, semt: tesis.semt, sehir: tesis.sehir, acilis: tesis.acilis, kapanis: tesis.kapanis },
+      katilanlar: Object.fromEntries(t2.kategoriler.map((k) => [k.id, kayitlar.filter((b) => b.turnuvaId === t2.id && b.durum === "onayli" && b.kategoriId === k.id).map((b) => b.ad)])),
+      kendi: son ? kendi : null,
+      // Mazeret yalnızca yazan oyuncuya ve tesise gösterilir.
+      maclar: maclar.map((m) => m.degisiklik?.kim && m.degisiklik.kim !== son?.id ? { ...m, degisiklik: { ...m.degisiklik, aciklama: void 0 } } : m),
+      cekilenler: kayitlar.filter((b) => b.turnuvaId === t2.id && oynayan.has(b.id) && b.durum === "cekildi").map((b) => b.id),
+      adlar: Object.fromEntries(kayitlar.filter((b) => b.turnuvaId === t2.id && oynayan.has(b.id)).map((b) => [b.id, b.ad]))
+    };
+  };
+  const kendiTurnuvasi = async (tesisId, id) => {
+    const t2 = await turnuvalar.oku(id);
+    if (t2?.tesisId !== tesisId) throw hata9("Bu turnuva tesisinize ait değildir.");
+    return t2;
+  };
+  const tesisin = async (tesisId, id) => {
+    const t2 = await kendiTurnuvasi(tesisId, id);
+    if (!baslamadi(t2, simdi())) throw hata9("Başlamış veya iptal edilmiş turnuvada bu işlem yapılamaz.");
+    return t2;
+  };
+  const tesisinKaydi = async (tesisId, basvuruId) => {
+    const b = await basvurular.oku(basvuruId);
+    if (!b) throw hata9("Kayıt bulunamadı.");
+    return { b, t: await kendiTurnuvasi(tesisId, b.turnuvaId) };
+  };
+  const kayitDuzenlenir = (t2) => {
+    if (t2.program) throw hata9("Gruplar oluşturulduğu için kayıtlar değiştirilemez.");
+    if (!kayitlarAcik(t2, simdi())) throw hata9("Tamamlanmış veya iptal edilmiş turnuvada bu işlem yapılamaz.");
+  };
+  const surer = async (t2) => {
+    if (["bitti", "iptal"].includes(turnuvaDurumu(t2, simdi(), await mac.maclari(t2.id)))) throw hata9("Tamamlanmış veya iptal edilmiş turnuvada bu işlem yapılamaz.");
+  };
+  const cek = async (t2, b, cikaran) => {
+    if (t2.program === "taslak") throw hata9("Maç programı hazırlanmaktadır. Program yayımlandıktan sonra tekrar deneyiniz.");
+    await basvurular.yaz({ ...b, durum: "cekildi", ...cikaran ? { cikaran } : {} });
+    if (t2.program) await mac.cekildi(t2, b.id);
+  };
+  const oyuncunun = async (telefon, id) => {
+    const [t2, liste] = await Promise.all([turnuvalar.oku(id), kayitlari(id)]);
+    const b = liste.findLast((x) => x.telefon === telefon && etkin(x));
+    if (!t2 || !b) throw hata9("Bu turnuvada etkin bir kaydınız bulunmamaktadır.");
+    await surer(t2);
+    return { t: t2, b };
+  };
+  const kategorisi = (t2, kategoriId) => {
+    const k = t2.kategoriler.find((x) => x.id === kategoriId);
+    if (!k) throw new RezervasyonHatasi("gecersiz", "Kategori seçilmelidir.");
+    return k;
+  };
+  const yeri = (t2, kategoriId, liste, haric) => liste.filter((b) => b.id !== haric && b.durum === "onayli" && b.kategoriId === kategoriId).length < kontenjan(t2, kategorisi(t2, kategoriId)) ? "onayli" : "yedek";
+  const ekle = async (t2, { telefon, ad }, { kategoriId, musaitlik }, ekleyen) => {
+    kategorisi(t2, kategoriId);
+    gecersiz2(musaitlikHatasi(t2, musaitlik));
+    const liste = await kayitlari(t2.id);
+    if (telefon && liste.some((b) => b.telefon === telefon && etkin(b))) throw hata9(ekleyen === "oyuncu" ? "Bu turnuvaya kaydınız bulunmaktadır." : "Bu cep telefonu numarasıyla kayıtlı bir oyuncu bulunmaktadır.");
+    const durum = ekleyen === "oyuncu" ? "bekliyor" : yeri(t2, kategoriId, liste);
+    await basvurular.ekle((id) => ({ id, turnuvaId: t2.id, telefon, ad, kategoriId, istenen: kategoriId, durum, ekleyen, musaitlik }));
+    return durum;
+  };
+  const musaitlikYaz = async (t2, b, m) => {
+    gecersiz2(musaitlikHatasi(t2, m));
+    await basvurular.yaz({ ...b, musaitlik: m });
+  };
+  const kayitlariyla = async (ipucu) => {
+    const liste = await turnuvalar.hepsi(ipucu);
+    return [liste, liste.length > 0 ? await basvurular.hepsi({ turnuvaId: liste.map((t2) => t2.id) }) : []];
+  };
+  const oynananlar = async (telefon) => {
+    const kisiler = telefon === void 0 ? null : [telefon].flat();
+    const [liste, kayitlar] = await kayitlariyla(kisiler ? { kisi: kisiler } : void 0);
+    const kayit = new Map(kayitlar.map((b) => [b.id, b]));
+    const ilgili = liste.filter((t2) => t2.program === "yayinda" && (!kisiler || kayitlar.some((b) => b.turnuvaId === t2.id && kisiler.includes(b.telefon))));
+    const sonuc = await Promise.all(ilgili.map(async (t2) => {
+      const [tesis, maclar] = await Promise.all([tesisler().tesis(t2.tesisId), mac.maclari(t2.id)]);
+      return maclar.flatMap((m) => {
+        const [a, b] = m.oyuncular.map((id) => id === null ? void 0 : kayit.get(id));
+        if (!m.sonuc || m.sonuc.hukmen || !m.yer || !a || !b || kisiler && !kisiler.includes(a.telefon) && !kisiler.includes(b.telefon)) return [];
+        return [{ mac: m, turnuva: t2, tesisAd: tesis?.ad ?? "Tesis", taraflar: [a, b] }];
+      });
+    }));
+    return sonuc.flat().sort((a, b) => macBasi(a.mac) - macBasi(b.mac));
+  };
+  const dereceler = async (telefon) => {
+    const [liste, kayitlar] = await kayitlariyla({ kisi: telefon });
+    const sonuc = await Promise.all(liste.filter((t2) => t2.program === "yayinda" && !t2.iptal).map(async (t2) => {
+      const benim = kayitlar.filter((b) => b.turnuvaId === t2.id && b.telefon === telefon);
+      if (benim.length === 0) return [];
+      const [tesis, maclar] = await Promise.all([tesisler().tesis(t2.tesisId), mac.maclari(t2.id)]);
+      return maclar.flatMap((m) => benim.flatMap((b) => {
+        const derece = dereceBul(m, b.id);
+        return derece ? [{ id: `d${m.id}`, derece, turnuva: t2.ad, kategori: t2.kategoriler.find((k) => k.id === m.kategoriId)?.ad ?? "", tesisAd: tesis?.ad ?? "Tesis", gun: m.yer?.gun ?? t2.bit }] : [];
+      }));
+    }));
+    return sonuc.flat().sort((a, b) => b.gun.localeCompare(a.gun));
+  };
+  return {
+    maclari: mac.maclari,
+    oynananlar,
+    dereceler,
+    oyuncu: {
+      async listele(telefon) {
+        const [liste, kayitlar] = await kayitlariyla();
+        return (await Promise.all(liste.map((t2) => gorunum(t2, telefon, kayitlar)))).filter((x) => x !== null).sort((a, b) => a.turnuva.bas.localeCompare(b.turnuva.bas));
+      },
+      async getir(telefon, id) {
+        const [t2, kayitlar] = await Promise.all([turnuvalar.oku(id), kayitlari(id)]);
+        return t2 && gorunum(t2, telefon, kayitlar);
+      },
+      kaydol: (kisi, id, istek) => sirayla(async () => {
+        const t2 = await turnuvalar.oku(id);
+        if (!t2 || turnuvaDurumu(t2, simdi()) !== "kayit") throw hata9("Bu turnuva için kayıtlar kapalıdır.");
+        if ((await tesisler().tesis(t2.tesisId))?.yayinda === false) throw hata9("Bu tesis şu anda turnuva kaydı almamaktadır.");
+        if ((await kayitlari(id)).findLast((b) => b.telefon === kisi.telefon)?.durum === "reddedildi") throw hata9("Kaydınız tesis tarafından onaylanmamıştır. Ayrıntılı bilgi için tesisle iletişime geçebilirsiniz.");
+        await ekle(t2, kisi, istek, "oyuncu");
+      }),
+      musaitlikKaydet: (telefon, id, m) => sirayla(async () => {
+        const { t: t2, b } = await oyuncunun(telefon, id);
+        await musaitlikYaz(t2, b, m);
+      }),
+      cekil: (telefon, id) => sirayla(async () => {
+        const { t: t2, b } = await oyuncunun(telefon, id);
+        if (!t2.program && !baslamadi(t2, simdi())) throw hata9("Turnuva başladığı için bu işlem uygulamadan yapılamaz. Lütfen tesisle iletişime geçiniz.");
+        await cek(t2, b);
+      }),
+      async ertelemeSaatleri(telefon, id, macId) {
+        const { t: t2, b } = await oyuncunun(telefon, id);
+        return mac.ertelemeSaatleri(t2, b, macId);
+      },
+      ertele: (telefon, id, macId, yeni, neden) => sirayla(async () => {
+        const { t: t2, b } = await oyuncunun(telefon, id);
+        await mac.ertele(t2, b, macId, yeni, neden);
+      })
+    },
+    panel: {
+      async listele(tesisId) {
+        const [liste, kayitlar] = await kayitlariyla({ tesisId });
+        return Promise.all(liste.filter((t2) => t2.tesisId === tesisId).reverse().map(async (t2) => ({ turnuva: t2, basvurular: kayitlar.filter((b) => b.turnuvaId === t2.id), maclar: await mac.maclari(t2.id) })));
+      },
+      async getir(tesisId, id) {
+        const t2 = await turnuvalar.oku(id);
+        return t2?.tesisId === tesisId ? { turnuva: t2, basvurular: await kayitlari(id), maclar: await mac.maclari(id) } : null;
+      },
+      kaydet: (tesisId, id, gelen) => sirayla(async () => {
+        const ayar = { ...gelen, ad: gelen.ad.trim(), ekKural: gelen.ekKural.trim(), kategoriler: gelen.kategoriler.map((k) => ({ ...k, ad: k.ad.trim() })) };
+        const eski = id === null ? void 0 : await tesisin(tesisId, id);
+        gecersiz2(turnuvaHatasi(ayar, simdi(), eski));
+        if (eski?.program && (eski.bas !== ayar.bas || eski.bit !== ayar.bit || eski.sonKayit !== ayar.sonKayit)) throw hata9("Gruplar oluşturulduğu için turnuva tarihleri değiştirilemez.");
+        if (!eski) return (await turnuvalar.ekle((yeni) => ({ ...ayar, id: yeni, tesisId }))).id;
+        const kayitVar = (await kayitlari(eski.id)).some(etkin);
+        if (kayitVar && kilitliDegisti(eski, ayar)) throw hata9("Kayıtlı oyuncu bulunduğu için kategoriler, maç biçimi, ücret ve turnuva kuralları değiştirilemez.");
+        await turnuvalar.yaz({ ...eski, ...ayar, ...kayitVar && eski.ekKural !== ayar.ekKural ? { kuralDegisti: simdi() } : {} });
+        return eski.id;
+      }),
+      iptal: (tesisId, id) => sirayla(async () => {
+        const t2 = await kendiTurnuvasi(tesisId, id);
+        if (!sonlandirilabilir(t2, simdi(), await mac.maclari(id))) throw hata9("Tamamlanmış veya iptal edilmiş turnuvada bu işlem yapılamaz.");
+        await turnuvalar.yaz({ ...t2, iptal: true });
+      }),
+      bitisUzat: (tesisId, id, bit) => sirayla(async () => {
+        const t2 = await kendiTurnuvasi(tesisId, id);
+        if (!sonlandirilabilir(t2, simdi(), await mac.maclari(id))) throw hata9("Tamamlanmış veya iptal edilmiş turnuvada bu işlem yapılamaz.");
+        if (bit <= t2.bit || bit < trSimdi(simdi()).gun) throw new RezervasyonHatasi("gecersiz", "Yeni bitiş tarihi, mevcut bitiş tarihinden ve bugünden sonra olmalıdır.");
+        if (bit > gunEkle(t2.bas, EN_COK_GUN - 1)) throw new RezervasyonHatasi("gecersiz", `Turnuva en fazla ${EN_COK_GUN} gün sürebilir.`);
+        await turnuvalar.yaz({ ...t2, bit });
+      }),
+      async bosKortSaati(tesisId, bas, bit) {
+        const tesis = await tesisler().tesis(tesisId);
+        if (!tesis) throw hata9("Tesis bulunamadı.");
+        const gunler = await Promise.all(
+          turnuvaGunleri({ bas, bit }).map(async (gun) => {
+            const dolu = await tesisler().doluSaatler(tesisId, gun);
+            return tesis.kortlar.reduce((n, k) => n + bosSaatler(tesis, k.id, gun, dolu, simdi()).length, 0);
+          })
+        );
+        return gunler.reduce((a, b) => a + b, 0);
+      },
+      oyuncuEkle: (tesisId, id, kisi, istek) => sirayla(async () => {
+        const t2 = await kendiTurnuvasi(tesisId, id);
+        kayitDuzenlenir(t2);
+        gecersiz2(oyuncuHatasi(kisi));
+        return ekle(t2, kisi, istek, "tesis");
+      }),
+      onayla: (tesisId, basvuruId, kategoriId) => sirayla(async () => {
+        const { b, t: t2 } = await tesisinKaydi(tesisId, basvuruId);
+        kayitDuzenlenir(t2);
+        if (!etkin(b)) throw hata9("Bu kayıt artık onaylanamaz.");
+        const durum = yeri(t2, kategoriId, await kayitlari(t2.id), b.id);
+        await basvurular.yaz({ ...b, kategoriId, durum });
+        return durum;
+      }),
+      reddet: (tesisId, basvuruId, neden) => sirayla(async () => {
+        const { b, t: t2 } = await tesisinKaydi(tesisId, basvuruId);
+        kayitDuzenlenir(t2);
+        if (b.durum !== "bekliyor") throw hata9("Yalnızca onay bekleyen kayıtlar reddedilebilir.");
+        await basvurular.yaz({ ...b, durum: "reddedildi", ...neden.trim() ? { neden: neden.trim() } : {} });
+      }),
+      cikar: (tesisId, basvuruId) => sirayla(async () => {
+        const { b, t: t2 } = await tesisinKaydi(tesisId, basvuruId);
+        await surer(t2);
+        if (!etkin(b)) throw hata9("Bu kayıt etkin değildir.");
+        await cek(t2, b, "tesis");
+      }),
+      musaitlikKaydet: (tesisId, basvuruId, m) => sirayla(async () => {
+        const { b, t: t2 } = await tesisinKaydi(tesisId, basvuruId);
+        await surer(t2);
+        if (!etkin(b)) throw hata9("Bu kayıt etkin değildir.");
+        await musaitlikYaz(t2, b, m);
+      }),
+      kuraCek: (...a) => sirayla(() => mac.panel.kuraCek(...a)),
+      taslakSil: (...a) => sirayla(() => mac.panel.taslakSil(...a)),
+      yayimla: (...a) => sirayla(() => mac.panel.yayimla(...a)),
+      elemeKur: (...a) => sirayla(() => mac.panel.elemeKur(...a)),
+      otomatikYerlestir: (...a) => sirayla(() => mac.panel.otomatikYerlestir(...a)),
+      macSaatleri: mac.panel.macSaatleri,
+      macTasi: (...a) => sirayla(() => mac.panel.macTasi(...a)),
+      gelisKaydet: (...a) => sirayla(() => mac.panel.gelisKaydet(...a)),
+      skorKaydet: (...a) => sirayla(() => mac.panel.skorKaydet(...a)),
+      hukmenKaydet: (...a) => sirayla(() => mac.panel.hukmenKaydet(...a)),
+      yedekAl: (...a) => sirayla(() => mac.panel.yedekAl(...a))
+    },
+    /** Kort takvimi, doluluk ve kort kapatma için. */
+    kort: { doluSaatler: mac.doluSaatler, takvim: mac.takvim, etkilenen: mac.etkilenen, kortDegistir: mac.kortDegistir, yaklasan: mac.yaklasan, bekleyenMacKortu: mac.bekleyenMacKortu, oyuncuMaclari: mac.oyuncuMaclari }
+  };
+}
+
+// src/yayin/servis.ts
+function yayinServisi({ depo, simdi, tesisler, turnuvaMaclari }) {
+  const maclar = koleksiyon(depo, "mac");
+  const turnuvalar = koleksiyon(depo, "turnuva");
+  const basvurular = koleksiyon(depo, "turnuvakayit");
+  const kayitlari = async (id) => (await basvurular.hepsi({ turnuvaId: id })).filter((b) => b.turnuvaId === id);
+  return {
+    async liste() {
+      const ms = simdi();
+      const { gun } = trSimdi(ms);
+      const [tekler, liste] = await Promise.all([maclar.hepsi({ yayinda: true }), turnuvalar.hepsi({ yayinda: true })]);
+      const acik2 = await Promise.all(liste.filter((t2) => t2.webde && t2.bit >= gunEkle(gun, -TURNUVA_YAYIN_GUN)).map(async (t2) => {
+        const tesis = await tesisler().tesis(t2.tesisId);
+        if (!tesis || !turnuvaYayinda(t2, tesis)) return null;
+        const programli = t2.program === "yayinda";
+        const [hepsi, kayitlar] = await Promise.all([programli ? turnuvaMaclari(t2.id) : [], programli ? kayitlari(t2.id) : []]);
+        const yakin = hepsi.filter((m) => m.yer && m.yer.gun <= gun && m.yer.gun >= gunEkle(gun, -YAYIN_GUN));
+        return { ozet: yayinTurnuvasi(t2, tesis, hepsi, ms), maclar: yakin.map((m) => yayinTurnuvaMaci(t2, tesis, m, kayitlar, ms)) };
+      }));
+      const turnuva = acik2.filter((x) => x !== null);
+      return {
+        zaman: ms,
+        maclar: yayinSirala([...tekler.map((m) => yayinMaci(m, ms)).filter((x) => x !== null), ...turnuva.flatMap((x) => x.maclar)], ms),
+        turnuvalar: turnuva.map((x) => x.ozet)
+      };
+    },
+    async turnuva(id) {
+      const t2 = await turnuvalar.oku(id);
+      const tesis = t2 && await tesisler().tesis(t2.tesisId);
+      if (!t2 || !tesis || !turnuvaYayinda(t2, tesis)) return null;
+      const [hepsi, kayitlar] = await Promise.all([turnuvaMaclari(id), kayitlari(id)]);
+      return yayinAyrintisi(t2, tesis, hepsi, kayitlar, simdi());
+    }
+  };
+}
+
+// src/ders/kadro.ts
+var gecersiz3 = (sorun) => {
+  if (sorun) throw new RezervasyonHatasi("gecersiz", sorun);
+};
+function kadroIslemleri({ simdi, sirayla, rezler, paketler, tesis, hocalar, hocalarYaz, calisma, izinOku, izinYaz }) {
+  return {
+    antrenorler: async (tesisId) => Promise.all((await hocalar(tesisId)).map(async (a) => ({ ...a, saatler: await calisma(tesisId, a.id), izinler: await izinOku(a.telefon) }))),
+    antrenorKaydet: (tesisId, { id, ad, telefon }) => sirayla(tesisId, async () => {
+      const liste = await hocalar(tesisId);
+      const yeni = { id: id ?? `a${simdi()}`, ad, telefon };
+      const eski = liste.find((a) => a.id === id);
+      const son = id ? liste.map((a) => a.id === id ? yeni : a) : [...liste, yeni];
+      gecersiz3(antrenorHatasi(son));
+      if (eski && eski.telefon !== telefon && eski.ad !== ad) gecersiz3("Ad ve numara birlikte değiştirilemez. Farklı bir antrenör için yeni kayıt ekleyiniz.");
+      if (eski && eski.telefon !== telefon && (await izinOku(telefon)).length === 0) await izinYaz(telefon, await izinOku(eski.telefon));
+      await hocalarYaz(tesisId, son);
+    }),
+    antrenorCikar: (tesisId, id) => sirayla(tesisId, async () => {
+      const kendi = (await paketler.hepsi({ tesisId })).filter((p) => p.tesisId === tesisId && p.antrenorId === id);
+      const kayitlar = kendi.length > 0 ? await rezler.hepsi({ paketId: kendi.map((p) => p.id) }) : [];
+      const engel = kendi.find((p) => {
+        const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
+        return durum === "talep" || durum === "aktif" || durum === "suresi-doldu" && p.uzatma === "istendi";
+      });
+      if (engel) gecersiz3(engel.kayit === "talep" ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`);
+      const son = (await hocalar(tesisId)).filter((a) => a.id !== id);
+      const t2 = await tesis(tesisId);
+      if (t2) gecersiz3(ayarHatasi({ ...t2, antrenorler: son }));
+      await hocalarYaz(tesisId, son);
+    })
+  };
+}
+
+// src/turnuva/mesgul.ts
+var mesgulSaatler = (depo, rezler, simdi) => async (telefonlar) => {
+  const sonuc = new Map(telefonlar.map((t2) => [t2, /* @__PURE__ */ new Set()]));
+  if (telefonlar.length === 0) return sonuc;
+  for (const r of await rezler.hepsi({ kisi: telefonlar })) {
+    if (!acik(r, simdi())) continue;
+    for (const telefon of [r.telefon, ...(await davetliler(depo)(r.id)).map((k) => k.telefon)]) for (const x of saatleri(r)) sonuc.get(telefon)?.add(`${r.gun}|${x}`);
+  }
+  return sonuc;
+};
 export {
   BILDIRIM,
+  EN_UZUN_VIDEO_SN,
   NEDEN_SINIRI,
   ORTAK,
+  PAKET_HATIRLATMA_GUN,
   RezervasyonHatasi,
   acik,
   adGecerli,
   adSade,
+  ornekAni as aniIslemleri,
+  antrenorHatasi,
+  ornekAntrenor as antrenorIslemleri,
   ayarHatasi,
   ayniIl,
   baslangicMs,
   ornekBildirim as bildirimMotoru,
   bilgiHatasi,
+  birGunOnce,
   bitisi,
   ornekDavet as davetIslemleri,
   davetliler,
   degisiklikMetni,
+  ornekDers as dersIslemleri,
   doluluk,
   durumu,
   enYakinBos,
@@ -2299,13 +3644,20 @@ export {
   hatirlatmaZamani,
   ornekHesap as hesapIslemleri,
   ilBul,
+  kadroIslemleri,
+  macBasi,
   ornekMac as macIslemleri,
+  mesgulSaatler,
   musteriIptali,
+  oncekiAksam,
+  paketIptalMetni,
   ornekRakip as rakipIslemleri,
   rezervasyonCekirdegi,
   ornekSikayet as sikayetIslemleri,
   suresi,
   ornekTakip as takipIslemleri,
   telefonGecerli,
-  trSimdi
+  trSimdi,
+  ornekTurnuva as turnuvaIslemleri,
+  yayinServisi
 };

@@ -21,7 +21,7 @@ export function apiServisi({ kasa, roller = async () => ({}), yedek, adres = API
 
   const iste = (yontem: string, yol: string, secenek?: { jeton?: string; govde?: object }) => apiIste(getir, adres, yontem, yol, secenek);
   /** Sunucudaki yetki, örnek yetkinin önüne geçer. */
-  const kur = async (k: Kullanici): Promise<Kullanici> => ({ ...birlestir(k, { ...(await roller(k.telefon)), ...(k.tesisId ? { tesisId: k.tesisId } : {}), ...(k.yonetici ? { yonetici: true } : {}) }), sunucu: true });
+  const kur = async (k: Kullanici): Promise<Kullanici> => ({ ...birlestir(k, { ...(await roller(k.telefon)), ...(k.tesisId ? { tesisId: k.tesisId } : {}), ...(k.antrenor ? { antrenor: true } : {}), ...(k.yonetici ? { yonetici: true } : {}) }), sunucu: true });
   /** Kişinin sunucudaki oturumu; örnek üyelikte null. */
   const jetonu = async (telefon: string) => {
     const kayit = JSON.parse((await kasa.oku(JETON)) ?? 'null') as { telefon: string; jeton: string } | null;

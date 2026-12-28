@@ -1,4 +1,5 @@
 import type { Koleksiyon } from '@/rezervasyon/koleksiyon';
+import type { TurnuvaMaci } from '@/turnuva/maclar';
 import { GirisHatasi, type GirisServisi, type HataTuru, type Kullanici, type Roller } from './servis';
 import type { SmsHizmeti } from './smsIstemcisi';
 
@@ -12,6 +13,8 @@ export type Depo = {
   yaz(anahtar: string, deger: string): Promise<void>;
   /** Sunucuda kayıtlar veritabanı koleksiyonlarında durur. */
   koleksiyon?<T extends { id: string }>(ad: string): Koleksiyon<T>;
+  /** Sunucuda bir turnuvanın bütün maçları, numara sırasıyla, tek sorguda okunur. */
+  turnuvaMaclari?(turnuvaId: string): Promise<TurnuvaMaci[]>;
 };
 
 const KOD_HATASI = {

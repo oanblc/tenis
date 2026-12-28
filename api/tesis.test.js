@@ -103,9 +103,10 @@ test('tesisin iptali ve kort kapatması oyuncuya SMS ile bildirilir', async () =
 
 test('ayarlar denetlenir, yalnızca bilinen alanlar yazılır', async () => {
   const { t, id, k, secim } = await kur();
-  await t.islem(SAHIP, 'panel.ayarKaydet', [id, { acikSinir: 1, yetkili: { telefon: OYUNCU.telefon }, dogrulama: { durum: 'x' }, paketler: [{ ders: 1, fiyat: 1 }] }]);
+  await t.islem(SAHIP, 'panel.ayarKaydet', [id, { acikSinir: 1, yetkili: { telefon: OYUNCU.telefon }, dogrulama: { durum: 'x' }, antrenorler: [{ id: 'a1', ad: 'Ada Ak', telefon: OYUNCU.telefon }] }]);
   const d = k.tesisler.kayitlar[0];
-  assert.deepEqual([d.acikSinir, d.yetkili.telefon, d.dogrulama.durum, d.paketler], [1, SAHIP.telefon, 'onayli', undefined]);
+  assert.deepEqual([d.acikSinir, d.yetkili.telefon, d.dogrulama.durum, d.antrenorler], [1, SAHIP.telefon, 'onayli', []]);
+  await assert.rejects(t.islem(SAHIP, 'panel.ayarKaydet', [id, { paketler: [{ ders: 5, fiyat: 100 }] }]), { tur: 'gecersiz' }, 'antrenörsüz paket');
   await assert.rejects(t.islem(SAHIP, 'panel.ayarKaydet', [id, { kapanis: 7 }]), { tur: 'gecersiz' });
   await t.islem(OYUNCU, 'rezervasyon.olustur', [secim(10)]);
   await assert.rejects(t.islem(OYUNCU, 'rezervasyon.olustur', [secim(12)]), { tur: 'sinir' });

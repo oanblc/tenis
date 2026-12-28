@@ -37,7 +37,7 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
       else if (upsert) ekle({ ...f, ...islem.$set });
       return { matchedCount: k ? 1 : 0, modifiedCount: k ? 1 : 0 };
     },
-    replaceOne: async (f, yeni) => { const k = bul(f)[0]; if (k) { for (const a of Object.keys(k)) if (a !== '_id') delete k[a]; Object.assign(k, kopya(yeni)); } },
+    replaceOne: async (f, yeni, { upsert } = {}) => { const k = bul(f)[0]; if (!k && upsert) return ekle({ ...f, ...yeni }); if (k) { for (const a of Object.keys(k)) if (a !== '_id') delete k[a]; Object.assign(k, kopya(yeni)); } },
     updateMany: async (f, islem) => bul(f).forEach((k) => isle(k, islem)),
     findOneAndUpdate: async (f, islem) => {
       const k = bul(f)[0];
@@ -52,7 +52,7 @@ export function sahteKoleksiyon(kayitlar = [], tekil = ['_id']) {
   };
 }
 
-/** Maç, teklif, profil ve bildirim koleksiyonlarının boş hâli. */
+/** Rezervasyon dışındaki kayıt koleksiyonlarının boş hâli. */
 export const sahteSosyal = () => ({
-  profiller: sahteKoleksiyon([], ['_id', 'telefon']), ...Object.fromEntries(['maclar', 'teklifler', 'takipler', 'sikayetler', 'bildirimler', 'degerler', 'cihazlar'].map((ad) => [ad, sahteKoleksiyon()])),
+  profiller: sahteKoleksiyon([], ['_id', 'telefon']), ...Object.fromEntries(['maclar', 'teklifler', 'takipler', 'sikayetler', 'bildirimler', 'degerler', 'cihazlar', 'paketler', 'turnuvalar', 'turnuvaKayitlari', 'turnuvaMaclari', 'anilar'].map((ad) => [ad, sahteKoleksiyon()])),
 });

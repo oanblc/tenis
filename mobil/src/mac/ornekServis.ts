@@ -4,6 +4,7 @@ import type { Depo } from '@/giris/sahteServis';
 import { RezervasyonHatasi, acik, baslangicMs, bitisi, type Kisi, type Rezervasyon } from '@/rezervasyon/kurallar';
 
 import { trSimdi } from '@/tesis/saat';
+import { oynayanlar } from '@/yayin/kurallar';
 
 import { SERBEST_MS, YER_YOK, macBaslatilabilir, macDurumu, sonucDurumu, type Mac, type MacGorunumu, type MacServisi } from './kurallar';
 import { EN_AZ_OYUNCU, bekleyenler, galip, siradaki, tablo, type SiraliAyar } from './sirali';
@@ -53,6 +54,7 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
       oyuncular: m.taraflar ? [m.taraflar[0].ad, m.taraflar[1].ad] : [m.sahip.ad, m.rakip],
       giriyor: (m.yetkili ?? m.sahip.telefon) === telefon,
       girenAd: liste[girenNo]?.ad ?? m.sahip.ad,
+      yayin: oynayanlar(m).includes(telefon) ? { ben: Boolean(m.yayin?.includes(telefon)), diger: oynayanlar(m).some((t) => t && t !== telefon && m.yayin?.includes(t)) } : null,
       yonetim: sahibi ? { kod: m.kod, katilanlar: liste.map((k, no) => ({ no, ad: k.ad })), girenNo: girenNo < 0 ? null : girenNo, rakipNo: rakipNo < 0 ? null : rakipNo } : null,
     };
   };
@@ -207,6 +209,13 @@ export function ornekMac({ depo, simdi, rastgele, sirayla, rezler }: Ic): MacSer
         // Sıralı maçta rezervasyon sahibi kortta olabilir; skoru giren de bitirebilir.
         const giren = m?.taraflar && m.yetkili === telefon;
         await maclar.yaz({ ...(await sahibininki(giren ? m.sahip.telefon : telefon, id)), bitirildi: true });
+      }),
+    yayinla: (telefon, id, acik) =>
+      sirayla(async () => {
+        const m = await maclar.oku(id);
+        if (!m || !oynayanlar(m).includes(telefon)) throw hata('Skoru yalnızca maçta oynayan kişiler yayınlayabilir.');
+        const diger = (m.yayin ?? []).filter((t) => t !== telefon);
+        await maclar.yaz({ ...m, yayin: acik ? [...diger, telefon] : diger });
       }),
     yenidenAc: (telefon, id) =>
       sirayla(async () => {

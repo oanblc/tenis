@@ -56,7 +56,7 @@ function Yollar() {
   useEffect(() => bildirimleriDinle(setDokunulan), []);
   useEffect(() => {
     if (!hazir || !kullanici || !dokunulan) return;
-    const istenen = dokunulan.hedef.startsWith('t_') ? 'tesis' : 'oyuncu';
+    const istenen = dokunulan.hedef.startsWith('t_') ? 'tesis' : dokunulan.hedef.startsWith('a_') ? 'antrenor' : 'oyuncu';
     if (hedefi(kullanici, istenen) === dokunulan.hedef) {
       if (gorunum !== istenen) return void gorunumSec(istenen);
       bildirimSayfasiniAc(dokunulan.yol);

@@ -9,8 +9,9 @@ import type { Roller } from '@/giris/servis';
 import { smsHizmeti } from '@/giris/smsBaglantisi';
 import type { DavetServisi } from '@/davet/kurallar';
 import type { AniServisi } from '@/ani/kurallar';
-import { aniDosyasiSil } from '@/ani/dosya';
+import { aniDosyalari, aniDosyasiSil } from '@/ani/dosya';
 import { ornekAni } from '@/ani/ornekServis';
+import { aniServisiKur } from '@/ani/sunucuServisi';
 import type { MacServisi } from '@/mac/kurallar';
 import type { PanelServisi, RezervasyonServisi } from '@/rezervasyon/kurallar';
 import { ornekRezervasyon } from '@/rezervasyon/ornekServis';
@@ -18,6 +19,7 @@ import type { TakipServisi } from '@/rezervasyon/takip';
 import type { RakipServisi } from '@/rakip/kurallar';
 import type { SikayetPaneli, SikayetServisi } from '@/sikayet/kurallar';
 import type { TurnuvaPaneli, TurnuvaServisi } from '@/turnuva/kurallar';
+import type { YayinServisi } from '@/yayin/servis';
 import type { YonetimServisi } from '@/yonetim/kurallar';
 
 import { birlesikServisler } from '@/sunucu/birlesik';
@@ -35,7 +37,8 @@ const kapali = async (): Promise<never> => {
 const ornekRezervasyonlar = __DEV__
   ? ornekRezervasyon({ oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync }, () => tesisServisi, Date.now, Math.random, smsHizmeti?.bilgi, aniDosyasiSil, () => macServisi)
   : null;
-const birlesik = birlesikServisler(sunucuIstemcisi(SecureStore.getItemAsync), ornekRezervasyonlar && {
+const istemci = sunucuIstemcisi(SecureStore.getItemAsync);
+const birlesik = birlesikServisler(istemci, ornekRezervasyonlar && {
   tesis: ornekServis(Date.now, 350, ornekRezervasyonlar.doluSaatler, ornekRezervasyonlar.ayar, ornekRezervasyonlar.eklenenTesisler),
   rezervasyon: ornekRezervasyonlar.oyuncu,
   panel: ornekRezervasyonlar.panel,
@@ -46,6 +49,11 @@ const birlesik = birlesikServisler(sunucuIstemcisi(SecureStore.getItemAsync), or
   rakip: ornekRezervasyonlar.rakip,
   takip: ornekRezervasyonlar.takip,
   sikayet: ornekRezervasyonlar.sikayet,
+  ders: ornekRezervasyonlar.ders,
+  dersPanel: ornekRezervasyonlar.dersPanel,
+  antrenor: ornekRezervasyonlar.antrenor,
+  turnuva: ornekRezervasyonlar.turnuva,
+  yayin: ornekRezervasyonlar.yayin,
 });
 export const tesisServisi: TesisServisi = birlesik.tesis;
 export const rezervasyonServisi: RezervasyonServisi = birlesik.rezervasyon;
@@ -54,25 +62,28 @@ export const yonetimServisi: YonetimServisi = birlesik.yonetim;
 /** Telefondaki örnek kayıtlar; yayın sürümünde örnek kayıt bulunmadığı için yapılacak iş yoktur. */
 export const hesapServisi: HesapServisi = ornekRezervasyonlar?.hesap ?? { adDegistir: async () => {}, sil: async () => {} };
 export const takipServisi: TakipServisi = birlesik.takip;
-export const dersServisi: DersServisi = ornekRezervasyonlar?.ders ?? { paketler: kapali, paket: kapali, talepEt: kapali, talebiGeriCek: kapali, uygunSaatler: kapali, dersAyir: kapali, uzatmaIste: kapali, /** Kort rezervasyonu ayrıntısı da sorar. */ antrenorNotu: async () => null };
-export const antrenorServisi: AntrenorServisi = ornekRezervasyonlar?.antrenor ?? { tesisler: kapali, program: kapali, ders: kapali, katilim: kapali, saatler: kapali, saatKaydet: kapali, izinler: kapali, izinEkle: kapali, izinKaldir: kapali, notKaydet: kapali };
+export const dersServisi: DersServisi = birlesik.ders;
+export const antrenorServisi: AntrenorServisi = birlesik.antrenor;
 export const macServisi: MacServisi = birlesik.mac;
-/** Çekimler yalnızca bu telefonda durur. */
-export const aniServisi: AniServisi = ornekRezervasyonlar?.ani ?? ornekAni({ depo: { oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync }, simdi: Date.now, sirayla: (is) => is(), dosyaSil: aniDosyasiSil, maclar: () => macServisi });
+const BEKLEYEN_ANI = 'anibekleyen';
+export const aniServisi: AniServisi = aniServisiKur({
+  istemci, dosyalar: aniDosyalari,
+  yerel: ornekRezervasyonlar?.ani ?? ornekAni({ depo: { oku: SecureStore.getItemAsync, yaz: SecureStore.setItemAsync }, simdi: Date.now, sirayla: (is) => is(), dosyaSil: aniDosyasiSil, maclar: () => macServisi }),
+  bekleyenler: { oku: async () => JSON.parse((await SecureStore.getItemAsync(BEKLEYEN_ANI)) ?? '[]'), yaz: (idler) => SecureStore.setItemAsync(BEKLEYEN_ANI, JSON.stringify(idler)) },
+});
 export const davetServisi: DavetServisi = birlesik.davet;
 export const rakipServisi: RakipServisi = birlesik.rakip;
 void ornekRezervasyonlar?.rakip.ornekleriEkle();
-export const turnuvaServisi: TurnuvaServisi = ornekRezervasyonlar?.turnuva.oyuncu ?? { listele: kapali, getir: kapali, kaydol: kapali, musaitlikKaydet: kapali, cekil: kapali, ertelemeSaatleri: kapali, ertele: kapali };
-export const turnuvaPaneli: TurnuvaPaneli = ornekRezervasyonlar?.turnuva.panel ?? { listele: kapali, getir: kapali, kaydet: kapali, iptal: kapali, bitisUzat: kapali, bosKortSaati: kapali, oyuncuEkle: kapali, onayla: kapali, reddet: kapali, cikar: kapali, musaitlikKaydet: kapali, kuraCek: kapali, taslakSil: kapali, yayimla: kapali, elemeKur: kapali, otomatikYerlestir: kapali, macSaatleri: kapali, macTasi: kapali, gelisKaydet: kapali, skorKaydet: kapali, hukmenKaydet: kapali, yedekAl: kapali };
+export const turnuvaServisi: TurnuvaServisi = birlesik.turnuva.oyuncu;
+export const turnuvaPaneli: TurnuvaPaneli = birlesik.turnuva.panel;
+export const yayinServisi: YayinServisi = birlesik.yayin;
 void ornekRezervasyonlar?.turnuva.ornekleriEkle();
 export const sikayetServisi: SikayetServisi = birlesik.sikayet;
 export const sikayetPaneli: SikayetPaneli = ornekRezervasyonlar ? { ...ornekRezervasyonlar.sikayet.panel, /** Örnek şikâyetler yalnızca örnek yöneticiye gösterilir. */ listele: async (telefon) => (telefon === YONETICI.telefon ? ornekRezervasyonlar.sikayet.panel.listele(telefon) : []) } : { listele: kapali, getir: kapali, sonuclandir: kapali, profilAc: kapali };
 export const bildirimServisi: BildirimServisi = birlesik.bildirim;
 export const cihazKaydet = birlesik.cihazKaydet;
 export const roller: (telefon: string) => Promise<Roller> = ornekRezervasyonlar?.roller ?? kapali;
-export const dersPaneli: DersPaneli = ornekRezervasyonlar?.dersPanel ?? {
-  paketler: kapali, paket: kapali, tanimla: kapali, dogrudanTanimla: kapali, reddet: kapali, odemeAl: kapali, uzat: kapali, uzatmayiReddet: kapali, aktarmaPlani: kapali, antrenorDegistir: kapali, iptal: kapali, isaretlenecek: kapali, katilim: kapali, iade: kapali,
-};
+export const dersPaneli: DersPaneli = birlesik.dersPanel;
 
 type Durum<T> = { anahtar: string; veri?: T; hata: boolean };
 

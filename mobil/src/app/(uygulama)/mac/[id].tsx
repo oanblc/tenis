@@ -14,7 +14,7 @@ import { islemHatasi } from '@/rezervasyon/islem';
 import { Liste } from '@/tasarim/grup';
 import { BilgiKutusu } from '@/tasarim/BilgiKutusu';
 import { useAltBosluk } from '@/tasarim/guvenli';
-import { sor } from '@/tasarim/Popup';
+import { bildir, sor } from '@/tasarim/Popup';
 import { Adim, AnaDugme, Durum, Hata, Ikincil, Ok } from '@/tasarim/parcalar';
 import { Cizim, type SimgeAdi } from '@/tasarim/simge';
 import { renk, yazi } from '@/tasarim/tema';
@@ -22,6 +22,7 @@ import { Avatar } from '@/tasarim/form';
 import { Vurgu } from '@/tasarim/Vurgu';
 import { gunParcala, saatYaz } from '@/tesis/saat';
 import { macServisi, useSimdi, useVeri } from '@/tesis/veri';
+import { YAYIN_ACIKLAMASI, YayinTercihi } from '@/yayin/YayinTercihi';
 
 const YOKLAMA_MS = 3000;
 const SONUC_SIMGESI: Record<SonucDurumu, SimgeAdi> = { bekliyor: 'gecmis', onaylandi: 'onay', itiraz: 'uyari', onaysiz: 'bilgi' };
@@ -100,6 +101,15 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
       { text: 'Maçı bitir', style: 'destructive', onPress: () => kuyruk.current.then(() => macServisi.bitir(telefon, m.id)).catch((e) => setHata(islemHatasi(e))).finally(tazele) },
     ]);
 
+  const yayinSor = () => {
+    const acik = m.yayin?.ben;
+    const degis = () => macServisi.yayinla(telefon, m.id, !acik).then(() => bildir(acik ? 'Skor yayından kaldırılmıştır.' : 'Skor yayınlanmaktadır.')).catch((e) => setHata(islemHatasi(e))).finally(tazele);
+    sor(acik ? 'Yayını kaldır' : 'Skoru yayınla', acik ? 'Adınız, canlı skorlar sayfasından kaldırılacaktır.' : YAYIN_ACIKLAMASI, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: acik ? 'Kaldır' : 'Yayınla', onPress: () => void degis() },
+    ]);
+  };
+
   if (durum !== 'devam') {
     const kazanan = skor.kazanan;
     const sonuc = sonucDurumu({ ...m, sayilar }, simdi);
@@ -135,6 +145,7 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
         {sonuc && <Vurgu simge={SONUC_SIMGESI[sonuc]} zemin={sonuc === 'itiraz' ? renk.hataZemin : sonuc === 'bekliyor' ? renk.bekleme : renk.kart} bosluk={12} baslik={sonucAdi(sonuc, m.rakibi, m.onaylayanAd)} metin={aciklama} />}
         {sayilar !== '' && <Dagilim sayilar={sayilar} oyuncular={m.oyuncular} />}
         <AniOzeti telefon={telefon} macId={m.id} />
+        {m.yayin && sonuc && sonuc !== 'itiraz' && <View style={{ marginBottom: 12 }}><YayinTercihi m={m} telefon={telefon} tazele={tazele} /></View>}
         <BilgiKutusu satirlar={m.basladi ? [['Yer', m.yer.tesisAd]] : [['Tesis', m.yer.tesisAd], ['Kort', m.yer.kortAd]]} />
         {sonuc && sonuc !== 'itiraz' && <View style={{ marginTop: 12 }}><PaylasDugmesi telefon={telefon} macId={m.id} sonuc={sonuc} /></View>}
       </Adim>
@@ -157,6 +168,8 @@ function Tahta({ m, telefon, tazele }: { m: MacGorunumu; telefon: string; tazele
           <Text style={s.soluk} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1}>{m.giriyor ? 'Skor yetkisi sizde' : `Skoru giren: ${m.girenAd}`}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Anı çek" onPress={() => router.push({ pathname: '/ani-cek/[mac]', params: { mac: m.id } })} style={({ pressed }) => [s.yuvarlak, pressed && s.basili]}><Cizim ad="kamera" boy={23} /></Pressable>
+        {/* Maçı başlatan kişi bu tercihi Paylaş sayfasında bulur. */}
+        {m.yayin && !m.sahibi && <Pressable accessibilityRole="button" accessibilityLabel={m.yayin.ben ? 'Skor yayınlanıyor. Yayını kaldırmak için dokununuz.' : 'Skoru yayınla'} onPress={yayinSor} style={({ pressed }) => [s.yuvarlak, m.yayin?.ben && { backgroundColor: renk.lime }, pressed && s.basili]}><Cizim ad="yayin" boy={23} /></Pressable>}
         {m.sahibi && (
           <Pressable accessibilityRole="button" accessibilityLabel="Maçı paylaş ve skor yetkisi ver" onPress={() => router.push({ pathname: '/mac-yetki/[id]', params: { id: m.id } })} style={({ pressed }) => [s.hap, pressed && s.basili]}>
             <Cizim ad="kisiler" boy={20} renk="#FFFFFF" />

@@ -35,13 +35,17 @@ export function beklenen({ durum, veri }: Yanit): any {
   return veri;
 }
 
-export type Istemci = { /** Telefonda sunucu oturumu açık mı. */ acik(): Promise<boolean>; islem<T>(ad: string, ...args: unknown[]): Promise<T> };
+export type Istemci = { /** Telefonda sunucu oturumu açık mı. */ acik(): Promise<boolean>; islem<T>(ad: string, ...args: unknown[]): Promise<T>; /** Oturum gerektirmeyen veri; bulunamazsa null. */ canli<T>(yol: string): Promise<T | null> };
 
 /** Tesis ve rezervasyon işlemlerini açık oturumla sunucuya iletir. */
 export function sunucuIstemcisi(kasaOku: (anahtar: string) => Promise<string | null>, adres = API_ADRESI, getir: typeof fetch = fetch): Istemci {
   const jeton = async () => (JSON.parse((await kasaOku(JETON)) ?? 'null') as { jeton: string } | null)?.jeton;
   return {
     acik: async () => Boolean(await jeton()),
+    async canli(yol) {
+      const yanit = await apiIste(getir, adres, 'GET', yol);
+      return yanit.durum === 404 ? null : beklenen(yanit);
+    },
     async islem(ad, ...args) {
       return beklenen(await apiIste(getir, adres, 'POST', '/islem', { jeton: await jeton(), govde: { ad, args } })).sonuc;
     },

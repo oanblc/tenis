@@ -24,8 +24,8 @@ type Ic = {
 
 export function ornekAntrenor({ simdi, sirayla, rezler, paketler, hocaliklar, notOku, notYaz, calisma, calismaYaz, izinOku, izinYaz }: Ic): AntrenorServisi {
   const kendi = async (telefon: string) => {
-    const [yerler, hepsi] = await Promise.all([hocaliklar(telefon), rezler.hepsi()]);
-    return hepsi.filter((r) => yerler.some((y) => y.tesisId === r.tesisId && y.antrenorId === r.ders?.antrenorId));
+    const yerler = await hocaliklar(telefon);
+    return yerler.length === 0 ? [] : (await rezler.hepsi({ hoca: yerler })).filter((r) => yerler.some((y) => y.tesisId === r.tesisId && y.antrenorId === r.ders?.antrenorId));
   };
   /** Öğrencinin numarası, giriş kodu ve ücret bilgisi antrenöre gönderilmez. */
   const gorunen = async (antrenor: string, { telefon: _t, kod: _k, tutar: _u, ...r }: Rezervasyon): Promise<AntrenorDersi> => {
@@ -54,7 +54,7 @@ export function ornekAntrenor({ simdi, sirayla, rezler, paketler, hocaliklar, no
       const paket = await paketler.oku(r.ders.paketId);
       return {
         ders: await gorunen(telefon, r),
-        paket: paket ? { ders: paket.ders, kalan: say(paket, await rezler.hepsi()).kalan } : null,
+        paket: paket ? { ders: paket.ders, kalan: say(paket, await rezler.hepsi({ paketId: paket.id })).kalan } : null,
         onceki: await Promise.all(onceki.map((x) => gorunen(telefon, x))),
       };
     },

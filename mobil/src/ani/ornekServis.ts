@@ -33,20 +33,21 @@ export function ornekAni({ depo, simdi, sirayla, dosyaSil, maclar }: Ic): AniSer
   return {
     async mac(telefon, macId) {
       const m = await maclar().mac(telefon, macId);
-      return m && gorunen(m, telefon, await anilar.hepsi());
+      return m && gorunen(m, telefon, await anilar.hepsi({ macId }));
     },
     async liste(telefon) {
-      const hepsi = await anilar.hepsi();
+      const kendi = await maclar().maclar(telefon);
+      if (kendi.length === 0) return [];
+      const hepsi = await anilar.hepsi({ macId: kendi.map((m) => m.id) });
       const olan = new Set(hepsi.map((a) => a.macId));
-      if (olan.size === 0) return [];
-      return (await maclar().maclar(telefon)).filter((m) => olan.has(m.id)).map((m) => gorunen(m, telefon, hepsi)).filter((x) => x.anilar.length > 0);
+      return kendi.filter((m) => olan.has(m.id)).map((m) => gorunen(m, telefon, hepsi)).filter((x) => x.anilar.length > 0);
     },
     ekle: (kisi, macId, { tur, dosya, sure }) =>
       sirayla(async () => {
         const m = await maclar().mac(kisi.telefon, macId);
         if (!m) throw hata('Anı ekleyebilmek için maça katılmanız gerekmektedir.');
         if (!cekilebilir(m, simdi())) throw hata('Bu maç için çekim süresi sona ermiştir.');
-        if ((await anilar.hepsi()).filter((a) => a.macId === macId).length >= EN_COK_ANI) throw new RezervasyonHatasi('sinir', `Bir maça en fazla ${EN_COK_ANI} fotoğraf ve video eklenebilir.`);
+        if ((await anilar.hepsi({ macId })).filter((a) => a.macId === macId).length >= EN_COK_ANI) throw new RezervasyonHatasi('sinir', `Bir maça en fazla ${EN_COK_ANI} fotoğraf ve video eklenebilir.`);
         const a = await anilar.ekle((id) => ({
           id, macId, ceken: { telefon: kisi.telefon, ad: kisi.ad }, tur, dosya, zaman: simdi(),
           ...(tur === 'video' && { sure: Math.min(EN_UZUN_VIDEO_SN, Math.max(1, Math.round(sure ?? 1))) }),

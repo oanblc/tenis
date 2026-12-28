@@ -11,6 +11,7 @@ import { aniDosyasiSil, aniSakla, aniYolu } from '@/ani/dosya';
 import { EN_COK_ANI, EN_UZUN_VIDEO_SN, sureYazisi, type AniTuru, type MacAnilari } from '@/ani/kurallar';
 import { useOturum } from '@/giris/oturum';
 import { islemHatasi } from '@/rezervasyon/islem';
+import { GirisHatasi } from '@/giris/servis';
 import { RezervasyonHatasi, type Kisi } from '@/rezervasyon/kurallar';
 import { geriGit } from '@/tasarim/geri';
 import { useAltBosluk } from '@/tasarim/guvenli';
@@ -98,7 +99,7 @@ function Kamera({ m, kisi, tazele }: { m: MacAnilari; kisi: Kisi; tazele: () => 
       }
     } catch (e) {
       console.warn('Çekim yapılamadı', e);
-      setUyari(e instanceof RezervasyonHatasi ? islemHatasi(e) : tur === 'foto' ? 'Fotoğraf çekilemedi. Lütfen tekrar deneyiniz.' : 'Video kaydedilemedi. Lütfen tekrar deneyiniz.');
+      setUyari(e instanceof RezervasyonHatasi || e instanceof GirisHatasi ? islemHatasi(e) : tur === 'foto' ? 'Fotoğraf çekilemedi. Lütfen tekrar deneyiniz.' : 'Video kaydedilemedi. Lütfen tekrar deneyiniz.');
     } finally {
       setMesgul(false);
       tazele();

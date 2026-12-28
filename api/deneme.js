@@ -68,17 +68,21 @@ adim('durum ve yetki');
   const [sahip, oyuncu, diger] = ['5000000006', '5000000007', '5000000008'].map((telefon, i) => ({ telefon, ad: ['Deneme Sahip', 'Deneme Oyuncu', 'Deneme Diğer'][i], jeton: randomBytes(32).toString('base64url') }));
   const db = istemci.db(ayar.veritabani);
   const no = { $in: [sahip.telefon, oyuncu.telefon, diger.telefon] };
-  const sosyal = Object.fromEntries(Object.entries({ maclar: 'mac', teklifler: 'teklif', profiller: 'profil', takipler: 'takip', sikayetler: 'sikayet', bildirimler: 'bildirim', degerler: 'deger', cihazlar: 'cihaz' }).map(([ad, k]) => [ad, db.collection(k)]));
+  const sosyal = Object.fromEntries(Object.entries({ maclar: 'mac', teklifler: 'teklif', profiller: 'profil', takipler: 'takip', sikayetler: 'sikayet', bildirimler: 'bildirim', degerler: 'deger', cihazlar: 'cihaz', paketler: 'paket', turnuvalar: 'turnuva', turnuvaKayitlari: 'turnuvakayit', turnuvaMaclari: 'tmac', anilar: 'ani' }).map(([ad, k]) => [ad, db.collection(k)]));
   const c = { tesisler: db.collection('tesis'), rezervasyonlar: db.collection('rezervasyon'), kapatmalar: db.collection('kapatma'), kilitler: db.collection('kilit') };
   const numaralar = no.$in;
   const temizle = async () => {
     const maclar = (await sosyal.maclar.find({ $or: [{ 'sahip.telefon': no }, { 'yer.tesisAd': 'Deneme Tesisi' }] }).toArray()).map((m) => m._id);
     const rezler = (await c.rezervasyonlar.find({ tesisAd: 'Deneme Tesisi' }).toArray()).map((r) => r._id);
     const tesisNo = (await c.tesisler.find({ 'yetkili.telefon': no }).toArray()).map((t) => t._id);
+    const turnuvaNo = (await sosyal.turnuvalar.find({ tesisId: { $in: tesisNo } }).toArray()).map((t) => t._id);
+    for (const a of await sosyal.anilar.find({ macId: { $in: maclar } }).toArray()) await iste('DELETE', `/medya/${a.dosya}`);
     await Promise.all([
+      sosyal.anilar.deleteMany({ macId: { $in: maclar } }), sosyal.paketler.deleteMany({ tesisId: { $in: tesisNo } }), sosyal.turnuvalar.deleteMany({ _id: { $in: turnuvaNo } }),
+      sosyal.turnuvaKayitlari.deleteMany({ turnuvaId: { $in: turnuvaNo } }), sosyal.turnuvaMaclari.deleteMany({ turnuvaId: { $in: turnuvaNo } }),
       sosyal.maclar.deleteMany({ _id: { $in: maclar } }), sosyal.teklifler.deleteMany({ $or: [{ 'gonderen.telefon': no }, { 'alan.telefon': no }, { tesisId: { $in: tesisNo } }] }),
       sosyal.profiller.deleteMany({ telefon: no }), sosyal.takipler.deleteMany({ telefon: no }), sosyal.cihazlar.deleteMany({ telefon: no }),
-      sosyal.bildirimler.deleteMany({ hedef: { $in: [...numaralar.map((t) => `o_${t}`), ...tesisNo.map((t) => `t_${t}`)] } }),
+      sosyal.bildirimler.deleteMany({ hedef: { $in: [...numaralar.flatMap((t) => [`o_${t}`, `a_${t}`]), ...tesisNo.map((t) => `t_${t}`)] } }),
       sosyal.degerler.deleteMany({ $or: [{ no: { $in: [...maclar, ...rezler, ...numaralar] } }, { tur: 'bilplan', no: { $regex: new RegExp(`(${[...numaralar, ...rezler, ...maclar, ...tesisNo].join('|')})`) } }] }),
     ]);
     for (const { _id } of await c.tesisler.find({ 'yetkili.telefon': no }).toArray()) {
@@ -156,6 +160,58 @@ adim('durum ve yetki');
     assert.equal((await islem(diger, 'mac.sonucYanitla', serbest, '0', 'onaylandi')).kod, 200);
     assert.equal((await islem(oyuncu, 'mac.mac', serbest)).sonuc.sonuc, 'onaylandi');
     adim('maç başlatma, kodla katılma, skor ve sonuç onayı');
+    const canli = async (yol) => { await new Promise((r) => setTimeout(r, 4_500)); const y = await fetch(kok + yol); return { kod: y.status, veri: await y.json() }; };
+    const yayinda = async () => (await canli('/canli')).veri.maclar.find((m) => m.id === serbest);
+    assert.equal(await yayinda(), undefined, 'izin verilmeyen maç yayınlanmamalı');
+    assert.equal((await islem(oyuncu, 'mac.yayinla', serbest, true)).kod, 200);
+    assert.deepEqual((await yayinda()).oyuncular, ['Deneme O.', 'Rakip oyuncu']);
+    assert.equal((await islem(oyuncu, 'mac.yayinla', serbest, false)).kod, 200);
+    assert.equal(await yayinda(), undefined);
+    adim('skor yayınlama ve yayından kaldırma');
+    const a = (await islem(diger, 'ani.baslat', serbest, { dosyaTuru: 'image/jpeg', boyut: icerik.length })).sonuc;
+    assert.equal((await islem(diger, 'ani.tamamla', a.id)).kod, 409);
+    assert.equal((await fetch(a.yukle, { method: 'PUT', headers: a.basliklar, body: icerik })).status, 200);
+    const aniNo = await islem(diger, 'ani.tamamla', a.id);
+    assert.equal(aniNo.kod, 200, JSON.stringify(aniNo));
+    const { dosya } = (await islem(oyuncu, 'ani.mac', serbest)).sonuc.anilar[0];
+    assert.equal((await fetch(dosya)).status, 200);
+    assert.equal((await islem(sahip, 'ani.mac', serbest)).sonuc, null);
+    assert.equal((await islem(oyuncu, 'ani.sil', aniNo.sonuc)).kod, 200);
+    assert.equal((await fetch(dosya)).status, 404);
+    adim('maç anısı yükleme, görme ve silme');
+    const tamam = async (...x) => { const y = await islem(...x); assert.equal(y.kod, 200, `${x[1]} ${JSON.stringify(y)}`); return y.sonuc; };
+    await tamam(sahip, 'panel.antrenorKaydet', id, { ad: diger.ad, telefon: diger.telefon });
+    const [hoca] = await tamam(sahip, 'panel.antrenorler', id);
+    await tamam(sahip, 'panel.ayarKaydet', id, { paketler: [{ ders: 5, fiyat: 4000 }] });
+    const paket = await tamam(oyuncu, 'ders.talepEt', { tesisId: id, ders: 5, antrenorId: hoca.id });
+    await tamam(sahip, 'dersPanel.tanimla', id, paket.id, hoca.id, 'Nakit');
+    const ders = (await tamam(oyuncu, 'ders.uygunSaatler', paket.id, gun))[0];
+    const dersNo = (await tamam(oyuncu, 'ders.dersAyir', paket.id, gun, ders.saat)).id;
+    assert.ok((await tamam(diger, 'antrenor.program')).some((x) => x.id === dersNo));
+    await tamam(oyuncu, 'rezervasyon.iptal', dersNo);
+    await tamam(sahip, 'dersPanel.iptal', id, paket.id);
+    await tamam(sahip, 'panel.antrenorCikar', id, hoca.id);
+    adim('ders paketi, ders ayırma ve antrenör programı');
+    const sonra = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const HAFTA = Array.from({ length: 7 }, () => ({ bas: 8, bit: 22 }));
+    const istek = { kategoriId: 'a', musaitlik: { hafta: HAFTA, kapaliGunler: [] } };
+    const tno = await tamam(sahip, 'turnuvaPanel.kaydet', id, null, {
+      ad: 'Deneme Turnuvası', sonKayit: sonra(3), bas: sonra(5), bit: sonra(12), kategoriler: [{ id: 'a', ad: 'A', grup: 1 }], grupKisi: 3, cikan: 2, grupBicimi: 'kisa', elemeBicimi: 'kisa',
+      grupErteleme: 1, elemeErteleme: 1, ertelemeSaat: 2, varisDakika: 10, beklemeDakika: 15, ucret: 0, ekKural: '', webde: true,
+    });
+    await tamam(oyuncu, 'turnuva.kaydol', tno, istek);
+    await tamam(sahip, 'turnuvaPanel.onayla', id, (await sosyal.turnuvaKayitlari.findOne({ turnuvaId: tno }))._id, 'a');
+    for (const ad of ['Deneme Bir', 'Deneme İki']) await tamam(sahip, 'turnuvaPanel.oyuncuEkle', id, tno, { telefon: '', ad }, istek);
+    await tamam(sahip, 'turnuvaPanel.kuraCek', id, tno, []);
+    assert.deepEqual((await canli(`/canli/turnuva/${tno}`)).veri.kategoriSonuclari, [], 'taslak yayınlanmamalı');
+    await tamam(sahip, 'turnuvaPanel.yayimla', id, tno);
+    const acik = (await canli(`/canli/turnuva/${tno}`)).veri;
+    assert.equal(acik.kategoriSonuclari[0].gruplar[0].maclar.length, 3);
+    assert.ok(!JSON.stringify(acik).includes(oyuncu.telefon));
+    await tamam(oyuncu, 'turnuva.cekil', tno);
+    await tamam(sahip, 'turnuvaPanel.iptal', id, tno);
+    assert.equal((await canli(`/canli/turnuva/${tno}`)).kod, 404);
+    adim('turnuva kaydı, kura, program ve herkese açık sonuç sayfası');
     assert.ok((await islem(oyuncu, 'bildirim.liste', `o_${oyuncu.telefon}`)).sonuc.length > 0);
     assert.equal((await islem(diger, 'bildirim.liste', `o_${oyuncu.telefon}`)).kod, 403);
     adim('bildirim listesi ve yetkisi');

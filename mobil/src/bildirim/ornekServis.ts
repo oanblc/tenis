@@ -98,7 +98,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
 
   const kalanDers = async (paketId: string) => {
     const p = await paketler.oku(paketId);
-    return p ? say(p, await rezler.hepsi()).kalan : 0;
+    return p ? say(p, await rezler.hepsi({ paketId })).kalan : 0;
   };
   const hocaHedefi = async (tesisId: string, antrenorId: string) => {
     const hoca = (await hocalar(tesisId)).find((h) => h.id === antrenorId);
@@ -232,8 +232,9 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
     }
   }
 
-  const kayitlari = async (turnuvaId: string) => (await basvurular.hepsi()).filter((b) => b.turnuvaId === turnuvaId);
+  const kayitlari = async (turnuvaId: string) => (await basvurular.hepsi({ turnuvaId })).filter((b) => b.turnuvaId === turnuvaId);
   const turnuvaMaclari = async (id: string) => {
+    if (depo.turnuvaMaclari) return depo.turnuvaMaclari(id);
     const adet = Number((await depo.oku(`tmac_${id}_adet`)) ?? 0);
     return (await Promise.all(Array.from({ length: adet }, (_, i) => json<TurnuvaMaci>(`tmac_${id}-${i + 1}`)))).filter((m) => m !== null);
   };
@@ -382,7 +383,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
     const ms = simdi();
     const [tur, no] = [hedef[0], hedef.slice(2)];
     const geldi = (zaman: number, plan = 0) => zaman <= ms && zaman > plan && ms - zaman < SAKLAMA_GUN * 24 * SAAT_MS;
-    const kayitlar = await rezler.hepsi(tur === 'o' ? { kisi: no } : tur === 't' ? { tesisId: no } : {});
+    const kayitlar = tur === 'o' ? await rezler.hepsi({ kisi: no }) : tur === 't' ? await rezler.hepsi({ tesisId: no }) : [];
     if (tur === 'o') {
       // Yanıt süresi dolan talebin saati, bir işlem yapılmadan da boşalır.
       await bosalaniBildir(ms);
@@ -412,7 +413,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
       for (const t of (await teklifler.hepsi({ kisi: no })).filter((x) => x.gonderen.telefon === no && teklifDurumu(x, ms) === 'suresi-doldu')) {
         if (geldi(t.sonYanit)) await ekle(hedef, 'teklifSure', { ad: kisaAd(t.alan.ad), an: anYaz(t.gun, t.saat) }, `/teklif/${t.id}`, t.sonYanit, `teklif:${t.id}`);
       }
-      for (const p of (await paketler.hepsi()).filter((x) => x.telefon === no && x.sonGun)) {
+      for (const p of (await paketler.hepsi({ kisi: no })).filter((x) => x.telefon === no && x.sonGun)) {
         const ozet = { paket: p, sayim: say(p, kayitlar) };
         if (paketDurumu(ozet, ms) !== 'aktif') continue;
         const plan = await planOku(`paket_${p.id}`);
@@ -425,7 +426,7 @@ export function ornekBildirim({ depo, simdi, sirayla, tesisler, hocalar, hocaDer
         const zaman = hatirlatmaZamani(m.sureSonu + (ONAY_SURESI_SAAT - 12) * SAAT_MS);
         if (geldi(zaman)) await ekle(hedef, 'macSon12', { oyuncular: macOyunculari(m) }, `/mac/${m.id}`, zaman, `son12:${m.id}`);
       }
-      for (const b of (await basvurular.hepsi()).filter((x) => x.telefon === no && x.durum === 'onayli')) {
+      for (const b of (await basvurular.hepsi({ kisi: no })).filter((x) => x.telefon === no && x.durum === 'onayli')) {
         const t = await turnuvalar.oku(b.turnuvaId);
         if (t?.program !== 'yayinda' || t.iptal) continue;
         const kisiler = await kayitlari(t.id);

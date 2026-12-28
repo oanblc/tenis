@@ -1,5 +1,5 @@
 /** Sunucunun da kullandığı kurallar. `npm run ortak` bunları api/ortak.js dosyasına derler; o dosya elle değiştirilmez. */
-export { degisiklikMetni } from '@/bildirim/degisiklikMetni';
+export { degisiklikMetni, paketIptalMetni } from '@/bildirim/degisiklikMetni';
 export { adGecerli, adSade } from '@/giris/ad';
 export { telefonGecerli } from '@/giris/telefon';
 export { ayniIl, ilBul } from '@/konum/iller';
@@ -16,3 +16,14 @@ export { ornekMac as macIslemleri } from '@/mac/ornekServis';
 export { ornekRakip as rakipIslemleri } from '@/rakip/ornekServis';
 export { ornekSikayet as sikayetIslemleri } from '@/sikayet/ornekServis';
 export { ornekTakip as takipIslemleri } from '@/rezervasyon/takip';
+export { PAKET_HATIRLATMA_GUN, birGunOnce, oncekiAksam } from '@/bildirim/kurallar';
+export { ornekAni as aniIslemleri } from '@/ani/ornekServis';
+export { EN_UZUN_VIDEO_SN } from '@/ani/kurallar';
+export { ornekAntrenor as antrenorIslemleri } from '@/ders/antrenorServis';
+export { ornekDers as dersIslemleri } from '@/ders/ornekServis';
+export { antrenorHatasi } from '@/rezervasyon/kurallar';
+export { ornekTurnuva as turnuvaIslemleri } from '@/turnuva/ornekServis';
+export { macBasi } from '@/turnuva/maclar';
+export { yayinServisi } from '@/yayin/servis';
+export { kadroIslemleri } from '@/ders/kadro';
+export { mesgulSaatler } from '@/turnuva/mesgul';

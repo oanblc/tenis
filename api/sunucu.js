@@ -29,12 +29,13 @@ await tesisDizinleri(kayitlar);
 const sosyal = {
   maclar: db.collection('mac'), teklifler: db.collection('teklif'), profiller: db.collection('profil'), takipler: db.collection('takip'), sikayetler: db.collection('sikayet'),
   bildirimler: db.collection('bildirim'), degerler: db.collection('deger'), cihazlar: db.collection('cihaz'),
+  paketler: db.collection('paket'), turnuvalar: db.collection('turnuva'), turnuvaKayitlari: db.collection('turnuvakayit'), turnuvaMaclari: db.collection('tmac'), anilar: db.collection('ani'),
 };
 await kayitDizinleri(sosyal);
 const gonderim = telefonBildirimi({ ...sosyal, oturumlar: hesaplar.oturumlar, tesisler: kayitlar.tesisler });
 // Yöneticinin panele girebilmesi için numarasına kod gönderilebilmelidir.
 const numaralar = [...new Set([...ayar.numaralar, ...ayar.yoneticiler])];
-const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, yoneticiler: ayar.yoneticiler, numaralar, gonder });
+const t = tesisIslemleri({ ...kayitlar, ...sosyal, gonderim, medya: m, yoneticiler: ayar.yoneticiler, numaralar, gonder });
 const k = kimlik({ ...hesaplar, tesisler: t, gizli: ayar.anahtar, numaralar, yoneticiler: ayar.yoneticiler, gonder });
 const islemKayitlari = db.collection('islemkaydi');
 await yonetimDizinleri({ kayitlar: islemKayitlari });
@@ -72,6 +73,6 @@ async function hatirlatmalar() {
 }
 void hatirlatmalar();
 
-const sunucu = uygulama({ kimlik: k, tesisler: t, yonetim: panel, medya: m, durum, anahtar: ayar.anahtar });
+const sunucu = uygulama({ kimlik: k, tesisler: t, canli: t.canli, yonetim: panel, medya: m, durum, anahtar: ayar.anahtar });
 sunucu.listen(ayar.port, () => console.log(`API ${ayar.port} numaralı kapıda çalışıyor. SMS: ${ayar.sms ? `açık, ${numaralar.length} numara, ${ayar.yoneticiler.length} yönetici` : 'bilgiler tanımlı değil'}`));
 process.on('SIGTERM', () => sunucu.close(() => istemci.close().then(() => process.exit(0))));

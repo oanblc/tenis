@@ -32,10 +32,6 @@ export default function TesisEkle() {
   const [t, setT] = useState(bos);
   const degis = (yeni: Partial<YeniTesis>) => setT((x) => ({ ...x, ...yeni }));
   const [adim, setAdim] = useState(0);
-  // Ders paketleri sunucuya taşınana kadar antrenör adımı yalnızca örnek üyelikte görünür.
-  const adimlar = ADIMLAR.filter((_, i) => i !== ANTRENORLER || !kullanici?.sunucu);
-  const sira = adimlar.indexOf(ADIMLAR[adim]);
-  const adimaGit = (yeni: number) => setAdim(ADIMLAR.indexOf(adimlar[yeni]));
   /** Açık alt form; sira, listenin dışındaysa yeni kayıttır. */
   const [form, setForm] = useState<{ tur: 'kort' | 'antrenor'; sira: number } | null>(null);
   const { bekliyor, hata, setHata, calistir } = useIslem();
@@ -44,7 +40,7 @@ export default function TesisEkle() {
     if (bekliyor) return;
     setHata('');
     if (form) setForm(null);
-    else if (sira > 0) adimaGit(sira - 1);
+    else if (adim > 0) setAdim(adim - 1);
     else if (JSON.stringify(t) === JSON.stringify(bos)) geriGit();
     else
       sor('Tesis kaydından çık', 'Girdiğiniz bilgiler kaydedilmeyecektir.', [
@@ -63,7 +59,7 @@ export default function TesisEkle() {
   if (!kullanici) return null;
   const ileri = (sorun: string | null = null) => {
     setHata(sorun ?? '');
-    if (!sorun) adimaGit(sira + 1);
+    if (!sorun) setAdim(adim + 1);
   };
   const saatSorunu = t.acilis >= t.kapanis ? 'Kapanış saati açılış saatinden sonra olmalıdır.' : t.aksam < t.acilis || t.aksam > t.kapanis ? 'Akşam tarifesi çalışma saatleri içinde başlamalıdır.' : null;
   // Kayıt tamamlanınca kişi doğrudan tesis görünümüne geçer; bu ekran kapanır.
@@ -124,9 +120,9 @@ export default function TesisEkle() {
       <AnaDugme key="4" ad="İncelemeye gönder" bekliyor={bekliyor} bas={tamamla} />,
     ][adim];
     return (
-      <Adim key={adim} baslik={ADIMLAR[adim]} aciklama={`Tesis kaydı, ${adimlar.length} adımdan ${sira + 1}. adım`} geri={geri} alt={<><Hata metin={hata} />{alt}</>}>
+      <Adim key={adim} baslik={ADIMLAR[adim]} aciklama={`Tesis kaydı, ${ADIMLAR.length} adımdan ${adim + 1}. adım`} geri={geri} alt={<><Hata metin={hata} />{alt}</>}>
         <View style={{ flexDirection: 'row', gap: 5, marginBottom: 24 }} accessible={false}>
-          {adimlar.map((ad, i) => <View key={ad} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= sira ? renk.murekkep : renk.pasif }} />)}
+          {ADIMLAR.map((ad, i) => <View key={ad} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= adim ? renk.murekkep : renk.pasif }} />)}
         </View>
         {adim === 0 && <BilgiAlanlari b={t} degis={degis} />}
         {adim === 1 && (
@@ -159,7 +155,7 @@ export default function TesisEkle() {
             <SatirDugme simge="bina" ad={t.ad.trim()} not={[t.adres.trim(), `${t.semt.trim()}, ${t.sehir.trim()}`, t.iletisimAd?.trim(), t.iletisimTelefon && tesisTelefonuYaz(t.iletisimTelefon)].filter(Boolean).join('\n')} deger="Düzenle" bas={() => setAdim(0)} />
             <SatirDugme simge="gecmis" ad={`${saatYaz(t.acilis)} - ${kapanisYaz(t.kapanis)}`} not={`Akşam tarifesi ${kapanisYaz(t.aksam)}\n${onaySecenekleri(t.aksam).find((o) => o.deger === t.onay)?.ad}`} deger="Düzenle" bas={() => setAdim(1)} />
             <SatirDugme simge="kort" ad={`${t.kortlar.length} kort`} not={t.kortlar.map((k) => `${k.ad}: ${kortNotu(k)}`).join('\n')} deger="Düzenle" bas={() => setAdim(2)} />
-            {!kullanici.sunucu && <SatirDugme simge="kisiler" ad={t.antrenorler.length > 0 ? `${t.antrenorler.length} antrenör` : 'Antrenör eklenmedi'} not={t.antrenorler.map((a) => a.ad).join(', ') || undefined} deger="Düzenle" bas={() => setAdim(ANTRENORLER)} />}
+            <SatirDugme simge="kisiler" ad={t.antrenorler.length > 0 ? `${t.antrenorler.length} antrenör` : 'Antrenör eklenmedi'} not={t.antrenorler.map((a) => a.ad).join(', ') || undefined} deger="Düzenle" bas={() => setAdim(ANTRENORLER)} />
           </Liste>
         )}
       </Adim>

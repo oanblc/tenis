@@ -9,7 +9,7 @@ import { TesisleAc, tutarSade, tutarYaz } from '@/panel/ayar';
 import { useIslem } from '@/rezervasyon/islem';
 import { AyTakvimi } from '@/tasarim/AyTakvimi';
 import { BilgiKutusu } from '@/tasarim/BilgiKutusu';
-import { Bolum, Cipler, KaldirDugmesi, Sayac, SecimListesi } from '@/tasarim/form';
+import { AcKapa, Bolum, Cipler, KaldirDugmesi, Sayac, SecimListesi } from '@/tasarim/form';
 import { sor } from '@/tasarim/Popup';
 import { Adim, AnaDugme, Durum, Hata, Ikincil, MetinAlani } from '@/tasarim/parcalar';
 import { gunEkle, gunParcala, trSimdi } from '@/tesis/saat';
@@ -100,7 +100,7 @@ function Form({ tesis, mevcut }: { tesis: Tesis; mevcut?: PanelTurnuvasi }) {
   return (
     <Adim
       baslik={eski ? 'Turnuvayı düzenle' : 'Yeni turnuva'}
-      aciklama={programli ? 'Maç programı oluşturulduğu için yalnızca turnuva adı ve ek kurallar değiştirilebilir.' : kilitli ? 'Kayıtlı oyuncu bulunduğu için yalnızca turnuva adı, tarihler ve ek kurallar değiştirilebilir.' : 'Kategorileri, tarihleri ve kuralları belirleyiniz.'}
+      aciklama={programli ? 'Maç programı oluşturulduğu için yalnızca turnuva adı, ek kurallar ve yayın tercihi değiştirilebilir.' : kilitli ? 'Kayıtlı oyuncu bulunduğu için yalnızca turnuva adı, tarihler, ek kurallar ve yayın tercihi değiştirilebilir.' : 'Kategorileri, tarihleri ve kuralları belirleyiniz.'}
       geri={geriGit}
       alt={
         <>
@@ -156,6 +156,9 @@ function Form({ tesis, mevcut }: { tesis: Tesis; mevcut?: PanelTurnuvasi }) {
       )}
       <Bolum ad="Ek kurallar (isteğe bağlı)" not="Turnuva kuralları sayfası turnuva ayarlarından kendiliğinden oluşturulur. Eklemek istediğiniz maddeleri ayrı satırlara yazınız.">
         <MetinAlani ad="Ek kurallar" value={a.ekKural} onChangeText={(ekKural) => degis({ ekKural })} multiline maxLength={EK_KURAL_SINIRI} />
+      </Bolum>
+      <Bolum ad="Canlı skorlar">
+        <AcKapa ad="Program ve sonuçları yayınla" not={kilitli && !eski?.webde ? 'Kayıtlı oyuncu bulunduğu için yayın açılamaz.' : 'Web sitesinde ve uygulamada herkes görebilir. Oyuncuların soyadlarının yalnızca ilk harfi yazılır.'} acik={Boolean(a.webde)} degis={(webde) => (kilitli && !eski?.webde ? undefined : degis({ webde }))} />
       </Bolum>
       {gerek && !programli && (
         <Bolum ad="Kort süresi" not={yetmez ? 'Seçilen tarihlerdeki boş kort süresi yetersizdir. Tarih aralığını genişletebilir veya grup sayısını azaltabilirsiniz.' : 'Kontenjanların dolduğu varsayılmıştır. Tek setlik maçlar için 1, iki set kazanılan maçlar için 2 saat hesaplanır.'}>

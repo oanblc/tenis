@@ -1,5 +1,7 @@
 import type { Bildirim, BildirimServisi } from '@/bildirim/kurallar';
 import type { DavetServisi } from '@/davet/kurallar';
+import type { AntrenorServisi, DersPaneli, DersServisi } from '@/ders/kurallar';
+import type { Izin } from '@/ders/izinler';
 import { GirisHatasi } from '@/giris/servis';
 import type { MacServisi } from '@/mac/kurallar';
 import type { RakipServisi } from '@/rakip/kurallar';
@@ -7,6 +9,9 @@ import { RezervasyonHatasi, baslangicMs, type PanelServisi, type Rezervasyon, ty
 import type { TakipServisi } from '@/rezervasyon/takip';
 import type { SikayetServisi } from '@/sikayet/kurallar';
 import type { TesisServisi } from '@/tesis/tipler';
+import type { TurnuvaPaneli, TurnuvaServisi } from '@/turnuva/kurallar';
+import { yayinSirala } from '@/yayin/kurallar';
+import type { YayinServisi } from '@/yayin/servis';
 import type { YonetimServisi } from '@/yonetim/kurallar';
 
 import type { Istemci } from './istemci';
@@ -23,12 +28,15 @@ export type Yerel = {
   rakip: RakipServisi;
   takip: TakipServisi;
   sikayet: { oyuncu: SikayetServisi };
+  ders: DersServisi;
+  dersPanel: DersPaneli;
+  antrenor: AntrenorServisi;
+  turnuva: { oyuncu: TurnuvaServisi; panel: TurnuvaPaneli };
+  yayin: YayinServisi;
 };
 
-const DERS_YOK = () => new RezervasyonHatasi('gecersiz', 'Antrenör ve ders işlemleri bu tesis için henüz kullanıma açılmamıştır.');
-
 /** Sunucudaki tesislerin işlemlerini sunucuya, örnek tesislerinkini telefondaki örnek veriye yönlendirir. yerel yalnızca geliştirmede verilir. */
-export function birlesikServisler({ acik, islem }: Istemci, yerel: Yerel | null) {
+export function birlesikServisler({ acik, islem, canli }: Istemci, yerel: Yerel | null) {
   const ornek = <T,>(is: (y: Yerel) => Promise<T>): Promise<T> => (yerel ? is(yerel) : Promise.reject(new RezervasyonHatasi('gecersiz', 'Bu kayıt bulunamadı.')));
   const birlestir = async <T,>(uzak: () => Promise<T[]>, ornekler: (y: Yerel) => Promise<T[]>): Promise<T[]> =>
     (await Promise.all([acik().then((a) => (a ? uzak() : [])), yerel ? ornekler(yerel) : []])).flat();
@@ -67,9 +75,9 @@ export function birlesikServisler({ acik, islem }: Istemci, yerel: Yerel | null)
     tesisEkle: async (kisi, t) => ((await acik()) ? islem('panel.tesisEkle', t) : ornek((y) => y.panel.tesisEkle(kisi, t))),
     dogrulama: (t) => p(t, 'dogrulama', [t], (y) => y.panel.dogrulama(t)),
     incelemeyeGonder: (t) => p(t, 'incelemeyeGonder', [t], (y) => y.panel.incelemeyeGonder(t)),
-    antrenorler: async (t) => (sunucuda(t) ? [] : ornek((y) => y.panel.antrenorler(t))),
-    antrenorKaydet: async (t, a) => { if (sunucuda(t)) throw DERS_YOK(); return ornek((y) => y.panel.antrenorKaydet(t, a)); },
-    antrenorCikar: async (t, id) => { if (sunucuda(t)) throw DERS_YOK(); return ornek((y) => y.panel.antrenorCikar(t, id)); },
+    antrenorler: (t) => p(t, 'antrenorler', [t], (y) => y.panel.antrenorler(t)),
+    antrenorKaydet: (t, a) => p(t, 'antrenorKaydet', [t, a], (y) => y.panel.antrenorKaydet(t, a)),
+    antrenorCikar: (t, id) => p(t, 'antrenorCikar', [t, id], (y) => y.panel.antrenorCikar(t, id)),
     kapatmalar: (t, gun) => p(t, 'kapatmalar', [t, gun], (y) => y.panel.kapatmalar(t, gun)),
     kapatmaPlani: (k) => p(k.tesisId, 'kapatmaPlani', [k], (y) => y.panel.kapatmaPlani(k)),
     saatDisi: (t, a, k) => p(t, 'saatDisi', [t, a, k], (y) => y.panel.saatDisi(t, a, k)),
@@ -112,6 +120,7 @@ export function birlesikServisler({ acik, islem }: Istemci, yerel: Yerel | null)
     rakipBelirle: (telefon, id, no) => yon(id, 'mac.rakipBelirle', [id, no], (y) => y.mac.rakipBelirle(telefon, id, no)),
     sonucYanitla: (telefon, id, gorulen, yanit) => yon(id, 'mac.sonucYanitla', [id, gorulen, yanit], (y) => y.mac.sonucYanitla(telefon, id, gorulen, yanit)),
     bitir: (telefon, id) => yon(id, 'mac.bitir', [id], (y) => y.mac.bitir(telefon, id)),
+    yayinla: (telefon, id, a) => yon(id, 'mac.yayinla', [id, a], (y) => y.mac.yayinla(telefon, id, a)),
     yenidenAc: (telefon, id) => yon(id, 'mac.yenidenAc', [id], (y) => y.mac.yenidenAc(telefon, id)),
     siraliKaydet: (telefon, rezId, a) => yon(rezId, 'mac.siraliKaydet', [rezId, a], (y) => y.mac.siraliKaydet(telefon, rezId, a)),
     sirali: (telefon, rezId) => yon(rezId, 'mac.sirali', [rezId], (y) => y.mac.sirali(telefon, rezId)),
@@ -181,9 +190,70 @@ export function birlesikServisler({ acik, islem }: Istemci, yerel: Yerel | null)
     gonder: (telefon, no, istek) => yon(no, 'sikayet.gonder', [no, istek], (y) => y.sikayet.oyuncu.gonder(telefon, no, istek)),
   };
 
+  const ders: DersServisi = {
+    paketler: (telefon) => birlestir(() => islem<Awaited<ReturnType<DersServisi['paketler']>>>('ders.paketler'), (y) => y.ders.paketler(telefon)),
+    paket: (telefon, id) => yon(id, 'ders.paket', [id], (y) => y.ders.paket(telefon, id)),
+    talepEt: (kisi, secim) => yon(secim.tesisId, 'ders.talepEt', [secim], (y) => y.ders.talepEt(kisi, secim)),
+    talebiGeriCek: (telefon, id) => yon(id, 'ders.talebiGeriCek', [id], (y) => y.ders.talebiGeriCek(telefon, id)),
+    uygunSaatler: (telefon, id, gun) => yon(id, 'ders.uygunSaatler', [id, gun], (y) => y.ders.uygunSaatler(telefon, id, gun)),
+    dersAyir: (telefon, id, gun, saat) => yon(id, 'ders.dersAyir', [id, gun, saat], (y) => y.ders.dersAyir(telefon, id, gun, saat)),
+    uzatmaIste: (telefon, id) => yon(id, 'ders.uzatmaIste', [id], (y) => y.ders.uzatmaIste(telefon, id)),
+    // Kort rezervasyonu ayrıntısı da sorar.
+    antrenorNotu: (telefon, id) => (sunucuda(id) || yerel ? yon(id, 'ders.antrenorNotu', [id], (y) => y.ders.antrenorNotu(telefon, id)) : Promise.resolve(null)),
+  };
+  /** İlk değeri tesis olan bütün panel işlemlerini tesisin bulunduğu yere yönlendirir. */
+  const panelle = <S extends object>(on: string, servis: (y: Yerel) => S, adlar: (keyof S & string)[]) =>
+    Object.fromEntries(adlar.map((ad) => [ad, (tesisId: string, ...a: unknown[]) => yon(tesisId, `${on}.${ad}`, [tesisId, ...a], (y) => (servis(y)[ad] as (...x: unknown[]) => Promise<unknown>)(tesisId, ...a))])) as S;
+  const dersPanel: DersPaneli = {
+    ...panelle('dersPanel', (y) => y.dersPanel, ['paketler', 'paket', 'tanimla', 'reddet', 'odemeAl', 'uzat', 'uzatmayiReddet', 'aktarmaPlani', 'antrenorDegistir', 'iptal', 'isaretlenecek', 'katilim', 'iade']),
+    dogrudanTanimla: (kisi, secim, odeme) => yon(secim.tesisId, 'dersPanel.dogrudanTanimla', [kisi, secim, odeme], (y) => y.dersPanel.dogrudanTanimla(kisi, secim, odeme)),
+  };
+  /** İzinler antrenörün bütün tesislerinde geçerlidir; gerçek ve örnek tesislerin ikisine de yazılır. */
+  const izinYaz = async (telefon: string, ad: string, veri: unknown, is: (y: Yerel) => Promise<void>) => {
+    const [uzak, yerli] = await Promise.all([acik().then((a) => (a ? islem<unknown[]>('antrenor.tesisler') : [])), yerel ? yerel.antrenor.tesisler(telefon) : []]);
+    if (uzak.length > 0) await islem(ad, veri);
+    if (yerli.length > 0 || uzak.length === 0) await ornek(is);
+  };
+  const antrenor: AntrenorServisi = {
+    tesisler: (telefon) => birlestir(() => islem<Awaited<ReturnType<AntrenorServisi['tesisler']>>>('antrenor.tesisler'), (y) => y.antrenor.tesisler(telefon)),
+    program: async (telefon) => (await birlestir(() => islem<Awaited<ReturnType<AntrenorServisi['program']>>>('antrenor.program'), (y) => y.antrenor.program(telefon))).sort((a, b) => baslangicMs(a.gun, a.saat) - baslangicMs(b.gun, b.saat)),
+    ders: (telefon, id) => yon(id, 'antrenor.ders', [id], (y) => y.antrenor.ders(telefon, id)),
+    katilim: (telefon, id, k) => yon(id, 'antrenor.katilim', [id, k], (y) => y.antrenor.katilim(telefon, id, k)),
+    saatler: (telefon) => birlestir(() => islem<Awaited<ReturnType<AntrenorServisi['saatler']>>>('antrenor.saatler'), (y) => y.antrenor.saatler(telefon)),
+    saatKaydet: (telefon, tesisId, h) => yon(tesisId, 'antrenor.saatKaydet', [tesisId, h], (y) => y.antrenor.saatKaydet(telefon, tesisId, h)),
+    async izinler(telefon) {
+      const hepsi = await birlestir(() => islem<Izin[]>('antrenor.izinler'), (y) => y.antrenor.izinler(telefon));
+      return [...new Map(hepsi.map((i) => [`${i.bas}|${i.bit}`, i])).values()].sort((a, b) => a.bas.localeCompare(b.bas));
+    },
+    izinEkle: (telefon, izin) => izinYaz(telefon, 'antrenor.izinEkle', izin, (y) => y.antrenor.izinEkle(telefon, izin)),
+    izinKaldir: (telefon, bas) => izinYaz(telefon, 'antrenor.izinKaldir', bas, (y) => y.antrenor.izinKaldir(telefon, bas)),
+    notKaydet: (telefon, id, not) => yon(id, 'antrenor.notKaydet', [id, not], (y) => y.antrenor.notKaydet(telefon, id, not)),
+  };
+  const turnuva: { oyuncu: TurnuvaServisi; panel: TurnuvaPaneli } = {
+    oyuncu: {
+      listele: async (telefon) => (await birlestir(() => islem<Awaited<ReturnType<TurnuvaServisi['listele']>>>('turnuva.listele'), (y) => y.turnuva.oyuncu.listele(telefon))).sort((a, b) => a.turnuva.bas.localeCompare(b.turnuva.bas)),
+      getir: (telefon, id) => yon(id, 'turnuva.getir', [id], (y) => y.turnuva.oyuncu.getir(telefon, id)),
+      kaydol: (kisi, id, istek) => yon(id, 'turnuva.kaydol', [id, istek], (y) => y.turnuva.oyuncu.kaydol(kisi, id, istek)),
+      musaitlikKaydet: (telefon, id, m) => yon(id, 'turnuva.musaitlikKaydet', [id, m], (y) => y.turnuva.oyuncu.musaitlikKaydet(telefon, id, m)),
+      cekil: (telefon, id) => yon(id, 'turnuva.cekil', [id], (y) => y.turnuva.oyuncu.cekil(telefon, id)),
+      ertelemeSaatleri: (telefon, id, macId) => yon(id, 'turnuva.ertelemeSaatleri', [id, macId], (y) => y.turnuva.oyuncu.ertelemeSaatleri(telefon, id, macId)),
+      ertele: (telefon, id, macId, yeni, neden) => yon(id, 'turnuva.ertele', [id, macId, yeni, neden], (y) => y.turnuva.oyuncu.ertele(telefon, id, macId, yeni, neden)),
+    },
+    panel: panelle('turnuvaPanel', (y) => y.turnuva.panel, ['listele', 'getir', 'kaydet', 'iptal', 'bitisUzat', 'bosKortSaati', 'oyuncuEkle', 'onayla', 'reddet', 'cikar', 'musaitlikKaydet', 'kuraCek', 'taslakSil', 'yayimla', 'elemeKur', 'otomatikYerlestir', 'macSaatleri', 'macTasi', 'gelisKaydet', 'skorKaydet', 'hukmenKaydet', 'yedekAl']),
+  };
+  /** Herkese açık skorlar; geliştirmede örnek turnuva ve maçlar da listelenir. */
+  const yayin: YayinServisi = {
+    async liste() {
+      const [uzak, yerli] = await Promise.all([canli<Awaited<ReturnType<YayinServisi['liste']>>>('/canli'), yerel?.yayin.liste()]);
+      if (!uzak) throw new GirisHatasi('baglanti', 'Skorlar yüklenememiştir.');
+      return yerli ? { zaman: uzak.zaman, maclar: yayinSirala([...uzak.maclar, ...yerli.maclar], uzak.zaman), turnuvalar: [...uzak.turnuvalar, ...yerli.turnuvalar] } : uzak;
+    },
+    turnuva: (id) => (sunucuda(id) ? canli(`/canli/turnuva/${id}`) : ornek((y) => y.yayin.turnuva(id))),
+  };
+
   /** Bağlantı kesildiğinde gösterilecek, sunucudan son alınan bildirimler. */
   const sonListe = new Map<string, Bildirim[]>();
-  const uzakKutu = async (hedef: string) => (hedef.startsWith('o_') ? acik() : hedef.startsWith('t_') && sunucuda(hedef.slice(2)));
+  const uzakKutu = async (hedef: string) => (/^[oa]_/.test(hedef) ? acik() : hedef.startsWith('t_') && sunucuda(hedef.slice(2)));
   const yerelKutu = (hedef: string) => yerel && !sunucuda(hedef.slice(2));
   /** Tercihler telefondaki örneklere de yazılır; örnek tesislerin SMS kuralı onları okur. */
   const ayarYaz = async (ad: string, args: unknown[], is: (y: Yerel) => Promise<void>) => {
@@ -219,5 +289,5 @@ export function birlesikServisler({ acik, islem }: Istemci, yerel: Yerel | null)
   /** Bu telefonu bildirim alacak telefon olarak kaydeder. */
   const cihazKaydet = async (jeton: string, platform: string) => { if (await acik()) await islem('bildirim.cihaz', jeton, platform); };
 
-  return { tesis, rezervasyon, panel, yonetim, mac, davet, rakip, takip, sikayet, bildirim, cihazKaydet };
+  return { tesis, rezervasyon, panel, yonetim, mac, davet, rakip, takip, sikayet, bildirim, ders, dersPanel, antrenor, turnuva, yayin, cihazKaydet };
 }

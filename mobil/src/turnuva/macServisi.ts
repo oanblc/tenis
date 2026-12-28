@@ -1,4 +1,5 @@
 import type { Depo } from '@/giris/sahteServis';
+import type { Ipucu } from '@/rezervasyon/koleksiyon';
 import { RezervasyonHatasi, baslangicMs, NEDENIYLE, type KapatmaNedeni } from '@/rezervasyon/kurallar';
 import { bosSaatler, gunEkle, trSimdi } from '@/tesis/saat';
 import type { DoluSaatler, Gun, TesisServisi } from '@/tesis/tipler';
@@ -19,7 +20,7 @@ type Ic = {
   tesisler: () => TesisServisi;
   turnuvaOku: (id: string) => Promise<Turnuva | null>;
   turnuvaYaz: (t: Turnuva) => Promise<void>;
-  turnuvalar: () => Promise<Turnuva[]>;
+  turnuvalar: (ipucu?: Ipucu) => Promise<Turnuva[]>;
   kayitlari: (turnuvaId: string) => Promise<Basvuru[]>;
   basvuruYaz: (b: Basvuru) => Promise<void>;
   mesgulSaatler: MesgulSaatler;
@@ -36,6 +37,8 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
   const bellek = new Map<string, TurnuvaMaci[]>();
   const adetAnahtari = (id: string) => `tmac_${id}_adet`;
   const maclari = async (id: string): Promise<TurnuvaMaci[]> => {
+    // Sunucuda aynı anda iki sürüm çalışabildiği için bellek kullanılmaz.
+    if (depo.turnuvaMaclari) return depo.turnuvaMaclari(id);
     const hazir = bellek.get(id);
     if (hazir) return hazir;
     const adet = Number((await depo.oku(adetAnahtari(id))) ?? 0);
@@ -44,6 +47,7 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
     return liste;
   };
   const yaz = async (m: TurnuvaMaci) => {
+    if (depo.turnuvaMaclari) return depo.yaz(`tmac_${m.id}`, JSON.stringify(m));
     const liste = await maclari(m.turnuvaId);
     await depo.yaz(`tmac_${m.id}`, JSON.stringify(m));
     bellek.set(m.turnuvaId, liste.map((x) => (x.id === m.id ? m : x)));
@@ -52,10 +56,10 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
     const eklenen = yeni.map((m, i): TurnuvaMaci => ({ ...m, turnuvaId: id, id: `${id}-${onceki.length + i + 1}` }));
     await Promise.all(eklenen.map((m) => depo.yaz(`tmac_${m.id}`, JSON.stringify(m))));
     await depo.yaz(adetAnahtari(id), String(onceki.length + eklenen.length));
-    bellek.set(id, [...onceki, ...eklenen]);
+    if (!depo.turnuvaMaclari) bellek.set(id, [...onceki, ...eklenen]);
   };
 
-  const suren = async (tesisId: string) => (await turnuvalar()).filter((t) => t.tesisId === tesisId && t.program && !t.iptal);
+  const suren = async (tesisId: string) => (await turnuvalar({ tesisId })).filter((t) => t.tesisId === tesisId && t.program && !t.iptal);
   const tesisMaclari = async (tesisId: string, gun?: Gun) =>
     (await Promise.all((await suren(tesisId)).map(async (t) => (await maclari(t.id)).filter((m) => m.yer && (!gun || m.yer.gun === gun)).map((m) => ({ t, m }))))).flat();
 
@@ -88,8 +92,9 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
   /** Oyuncu, müsaitlik takvimi uygunsa ve o saatte başka bir kaydı ya da başka bir turnuvada maçı yoksa uygundur. */
   const uygunluk = async (t: Turnuva, kayitlar: Basvuru[]) => {
     const m = new Map(kayitlar.map((b) => [b.id, b]));
-    const mesgul = await mesgulSaatler(kayitlar.map((b) => b.telefon).filter(Boolean));
-    for (const d of await turnuvalar()) {
+    const telefonlar = kayitlar.map((b) => b.telefon).filter(Boolean);
+    const mesgul = await mesgulSaatler(telefonlar);
+    for (const d of await turnuvalar({ kisi: telefonlar })) {
       if (d.id === t.id || d.program !== 'yayinda' || d.iptal) continue;
       const digerKayitlar = new Map((await kayitlari(d.id)).map((b) => [b.id, b.telefon]));
       for (const x of await maclari(d.id)) if (x.yer && !x.sonuc) for (const o of x.oyuncular) for (const saat of macSaatleri(d, x)) mesgul.get(digerKayitlar.get(o ?? '') ?? '')?.add(`${x.yer.gun}|${saat}`);
@@ -357,7 +362,7 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
     },
     /** Kort kapandığında maçı taşır; uygun kort yoksa maç saat bekler ve kimsenin hakkından düşmez. */
     async kortDegistir(macId: string, kort: { id: string; ad: string } | null, neden: KapatmaNedeni) {
-      const m = (await maclari(macId.split('-')[0])).find((x) => x.id === macId);
+      const m = (await maclari(macId.slice(0, macId.lastIndexOf('-')))).find((x) => x.id === macId);
       if (!m?.yer) return;
       const metin = `Kort ${NEDENIYLE[neden]} kapatılmıştır.`;
       await yaz({ ...m, geldi: undefined, yer: kort ? { ...m.yer, kortId: kort.id, kortAd: kort.ad } : null, degisiklik: { eski: m.yer, aciklama: metin } });
@@ -365,7 +370,7 @@ export function macServisi({ depo, simdi, rastgele, tesisler, turnuvaOku, turnuv
     /** Oyuncunun o günkü oynanacak maçları. */
     async oyuncuMaclari(telefon: string, gun: Gun) {
       const sonuc: { ad: string; yer: string; saatler: number[] }[] = [];
-      for (const t of await turnuvalar()) {
+      for (const t of await turnuvalar({ kisi: telefon })) {
         if (t.program !== 'yayinda' || t.iptal) continue;
         const b = (await kayitlari(t.id)).find((x) => x.telefon === telefon && x.durum === 'onayli');
         const tesis = b && (await tesisler().tesis(t.tesisId));

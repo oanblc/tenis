@@ -28,7 +28,7 @@ type Ic = {
   rakipEkle(rezId: string, kisi: Kisi): Promise<void>;
   /** Kişinin bu saatlerde başka bir kaydı var mı. */
   cakisir(telefon: string, secim: Pick<Secim, 'gun' | 'saat' | 'sure'>): Promise<boolean>;
-  turnuvaMaclari(telefon?: string): Promise<OynananTurnuvaMaci[]>;
+  turnuvaMaclari(telefon?: string | string[]): Promise<OynananTurnuvaMaci[]>;
   turnuvaDereceleri(telefon: string): Promise<TurnuvaDerecesi[]>;
 };
 
@@ -52,7 +52,7 @@ export function ornekRakip({ depo, simdi, sirayla, kortDenetle, kortAyir, rakipE
       if (sonucDurumu(m, ms) !== 'onaylandi') continue;
       for (const tel of m.taraflar ? m.taraflar.map((k) => k.telefon) : [m.sahip.telefon, m.rakipTelefon]) if (tel) sayi.set(tel, (sayi.get(tel) ?? 0) + 1);
     }
-    for (const { taraflar } of await turnuvaMaclari()) for (const { telefon } of taraflar) if (telefon) sayi.set(telefon, (sayi.get(telefon) ?? 0) + 1);
+    for (const { taraflar } of await turnuvaMaclari(kisi)) for (const { telefon } of taraflar) if (telefon) sayi.set(telefon, (sayi.get(telefon) ?? 0) + 1);
     return sayi;
   };
   /** Kişinin paylaşabileceği kort ve turnuva maçları. Turnuva maçının kimliği "3-12" biçiminde olduğundan kort maçınınkiyle çakışmaz. */

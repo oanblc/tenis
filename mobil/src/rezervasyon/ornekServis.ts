@@ -3,7 +3,8 @@ import type { BildirimServisi } from '@/bildirim/kurallar';
 import { izlenenDepo, ornekBildirim, type SmsGonder } from '@/bildirim/ornekServis';
 import type { Depo } from '@/giris/sahteServis';
 import { ornekAntrenor } from '@/ders/antrenorServis';
-import { paketDurumu, say, type AntrenorServisi, type DersPaneli, type DersServisi, type Hocalik, type KayitliNot, type Paket } from '@/ders/kurallar';
+import { kadroIslemleri } from '@/ders/kadro';
+import { type AntrenorServisi, type DersPaneli, type DersServisi, type Hocalik, type KayitliNot, type Paket } from '@/ders/kurallar';
 import type { Izin } from '@/ders/izinler';
 import type { HaftaSaatleri } from '@/ders/saatler';
 import { ornekHesap, type HesapServisi } from '@/giris/hesap';
@@ -18,9 +19,11 @@ import type { RakipServisi } from '@/rakip/kurallar';
 import { ornekMaclariEkle, ornekOyunculariEkle, ornekRakip } from '@/rakip/ornekServis';
 import type { TurnuvaPaneli, TurnuvaServisi } from '@/turnuva/kurallar';
 import { ornekTurnuvalariEkle } from '@/turnuva/ornekler';
+import { mesgulSaatler } from '@/turnuva/mesgul';
 import { ornekTurnuva } from '@/turnuva/ornekServis';
 import { ornekSikayet, ornekSikayetEkle } from '@/sikayet/ornekServis';
 import type { SikayetPaneli, SikayetServisi } from '@/sikayet/kurallar';
+import { yayinServisi, type YayinServisi } from '@/yayin/servis';
 import type { YonetimServisi } from '@/yonetim/kurallar';
 import { YONETICI, ornekYonetim, type TesisSahipligi } from '@/yonetim/ornekServis';
 import { ornekDers } from '@/ders/ornekServis';
@@ -33,7 +36,7 @@ import { sunucuda } from '@/sunucu/kimlik';
 
 import { rezervasyonCekirdegi } from './cekirdek';
 import {
-  EN_AZ_DERS_IPTAL, RezervasyonHatasi, acik, antrenorHatasi, ayarHatasi, bilgiHatasi, bitisi, saatleri, suresi,
+  EN_AZ_DERS_IPTAL, RezervasyonHatasi, acik, antrenorHatasi, ayarHatasi, bilgiHatasi, bitisi, suresi,
   type Kapatma, type PanelServisi, type Rezervasyon, type RezervasyonServisi,
 } from './kurallar';
 import { koleksiyon } from './koleksiyon';
@@ -59,6 +62,8 @@ export type OrnekRezervasyonlar = {
   ani: AniServisi;
   davet: DavetServisi;
   rakip: RakipServisi & { /** Örnek oyuncu profillerini ve bir örnek şikâyeti bir kez ekler. */ ornekleriEkle(): Promise<void> };
+  /** Herkese açık skorların örnek karşılığı. */
+  yayin: YayinServisi;
   turnuva: { oyuncu: TurnuvaServisi; panel: TurnuvaPaneli; /** İki örnek turnuvayı bir kez ekler. */ ornekleriEkle(): Promise<void> };
   sikayet: { oyuncu: SikayetServisi; panel: SikayetPaneli };
   yonetim: YonetimServisi;
@@ -149,16 +154,7 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
       return kayitlar.filter((r) => yerler.some((y) => y.tesisId === r.tesisId && y.antrenorId === r.ders?.antrenorId));
     },
   });
-  /** Açık rezervasyon, ders ve davetler; ekranda gösterilmez, yalnızca maç saati seçilirken kullanılır. */
-  const mesgulSaatler = async (telefonlar: string[]) => {
-    const sonuc = new Map(telefonlar.map((t) => [t, new Set<string>()]));
-    for (const r of await hepsi()) {
-      if (!acik(r, simdi())) continue;
-      for (const telefon of [r.telefon, ...(await davetliler(depo)(r.id)).map((k) => k.telefon)]) for (const x of saatleri(r)) sonuc.get(telefon)?.add(`${r.gun}|${x}`);
-    }
-    return sonuc;
-  };
-  const turnuva = ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler });
+  const turnuva = ornekTurnuva({ depo, simdi, rastgele, sirayla, tesisler, mesgulSaatler: mesgulSaatler(depo, rezler, simdi) });
   const cekirdek = rezervasyonCekirdegi({
     simdi, sirayla: (_, is) => sirayla(is), turnuva: turnuva.kort, uydurmaAd: ornekAd,
     tesis: (id) => tesisler().tesis(id),
@@ -234,34 +230,7 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
           if (k?.dogrulama?.durum !== 'duzeltme') throw new RezervasyonHatasi('degistirilemez', 'Tesisiniz için bekleyen bir düzeltme talebi bulunmamaktadır.');
           await tesisKaydi.yaz({ ...k, dogrulama: { durum: 'bekliyor' } });
         }),
-      antrenorler: async (tesisId) => Promise.all((await hocalar(tesisId)).map(async (a) => ({ ...a, saatler: await calisma(tesisId, a.id), izinler: await izinOku(a.telefon) }))),
-      antrenorKaydet: (tesisId, { id, ad, telefon }) =>
-        sirayla(async () => {
-          const liste = await hocalar(tesisId);
-          const yeni = { id: id ?? `a${simdi()}`, ad, telefon };
-          const eski = liste.find((a) => a.id === id);
-          const son = id ? liste.map((a) => (a.id === id ? yeni : a)) : [...liste, yeni];
-          gecersiz(antrenorHatasi(son));
-          // Dersler numarayla görüldüğü için kayıt başka bir kişiye devredilemez.
-          if (eski && eski.telefon !== telefon && eski.ad !== ad) throw new RezervasyonHatasi('gecersiz', 'Ad ve numara birlikte değiştirilemez. Farklı bir antrenör için yeni kayıt ekleyiniz.');
-          if (eski && eski.telefon !== telefon && (await izinOku(telefon)).length === 0) await izinYaz(telefon, await izinOku(eski.telefon));
-          await yazJson(hocaAnahtari(tesisId), son);
-        }),
-      antrenorCikar: (tesisId, id) =>
-        sirayla(async () => {
-          const [liste, kayitlar] = await Promise.all([paketler.hepsi(), rezler.hepsi()]);
-          // Tamamlanan veya süresi dolan paketler engel değildir; süre uzatma talebi bekleyenler engeldir.
-          const engel = liste.find((p) => {
-            if (p.tesisId !== tesisId || p.antrenorId !== id) return false;
-            const durum = paketDurumu({ paket: p, sayim: say(p, kayitlar) }, simdi());
-            return durum === 'talep' || durum === 'aktif' || (durum === 'suresi-doldu' && p.uzatma === 'istendi');
-          });
-          if (engel) throw new RezervasyonHatasi('gecersiz', engel.kayit === 'talep' ? `${engel.ad} tarafından gönderilen paket talebi yanıtlanmadan bu antrenör çıkarılamaz.` : `Kullanımda olan paketi bulunan antrenör çıkarılamaz. Önce ${engel.ad} adına tanımlı paketi başka bir antrenöre aktarınız veya iptal ediniz.`);
-          const son = (await hocalar(tesisId)).filter((a) => a.id !== id);
-          const tesis = await tesisler().tesis(tesisId);
-          if (tesis) gecersiz(ayarHatasi({ ...tesis, antrenorler: son }));
-          await yazJson(hocaAnahtari(tesisId), son);
-        }),
+      ...kadroIslemleri({ simdi, sirayla: (_, is) => sirayla(is), rezler, paketler, tesis: (id) => tesisler().tesis(id), hocalar, hocalarYaz: (id, liste) => yazJson(hocaAnahtari(id), liste), calisma, izinOku, izinYaz }),
     },
 
     takip: takip.servis,
@@ -278,6 +247,7 @@ export function ornekRezervasyon(hamDepo: Depo, tesisler: () => TesisServisi, si
       // Doğrudan depoya yazılır; geçmiş maçlar için bildirim oluşmaz.
       ornekleriEkle: () => (orneklerHazir = sirayla(() => ornekTurnuvalariEkle(hamDepo, tesisler, simdi())).catch((e) => console.warn('Örnek turnuvalar eklenemedi', e))),
     },
+    yayin: (() => { const y = yayinServisi({ depo, simdi, tesisler, turnuvaMaclari: turnuva.maclari }); return { ...y, liste: () => orneklerHazir.then(y.liste) }; })(),
     sikayet: ornekSikayet({ depo, simdi, sirayla, engelle: rakip.engelle, teklifleriKapat }),
     yonetim: ornekYonetim({ tesisler, sirayla, kayitlar: tesisKaydi }),
     bildirim: bildirim.servis,

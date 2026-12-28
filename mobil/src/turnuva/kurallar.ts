@@ -34,11 +34,13 @@ export type TurnuvaAyari = {
   /** 0, ücretsiz demektir; ödeme tesiste yapılır. */
   ucret: number;
   ekKural: string;
+  /** Program ve sonuçlar web sitesinde, oyuncu adları kısaltılarak yayınlanır. */
+  webde?: boolean;
 };
 export type Turnuva = TurnuvaAyari & { id: string; tesisId: string; iptal?: boolean; /** Kura çekildikten sonra kayıt alınmaz; taslağı yalnızca tesis görür. */ program?: 'taslak' | 'yayinda'; /** Ek kuralların kayıtlar başladıktan sonraki son değişikliği. */ kuralDegisti?: number };
 
 export const VARSAYILAN = {
-  grupKisi: 4, cikan: 2, grupBicimi: 'dokuz', elemeBicimi: 'uc-set', grupErteleme: 1, elemeErteleme: 1, ertelemeSaat: 24, varisDakika: 10, beklemeDakika: 15, ucret: 0, ekKural: '',
+  grupKisi: 4, cikan: 2, grupBicimi: 'dokuz', elemeBicimi: 'uc-set', grupErteleme: 1, elemeErteleme: 1, ertelemeSaat: 24, varisDakika: 10, beklemeDakika: 15, ucret: 0, ekKural: '', webde: true,
 } as const satisfies Partial<TurnuvaAyari>;
 export const HAZIR_KATEGORILER = ['Master', 'A', 'B', 'C'];
 export const SECENEK = {
@@ -163,7 +165,9 @@ export function turnuvaHatasi(t: TurnuvaAyari, ms: number, eski?: TurnuvaAyari):
 
 /** Oyuncular bu bilgilere göre kaydolduğu için ilk kayıttan sonra değiştirilemez. */
 const KILITLI = ['kategoriler', 'grupKisi', 'cikan', 'grupBicimi', 'elemeBicimi', 'grupErteleme', 'elemeErteleme', 'ertelemeSaat', 'varisDakika', 'beklemeDakika', 'ucret'] as const;
-export const kilitliDegisti = (eski: TurnuvaAyari, yeni: TurnuvaAyari) => KILITLI.some((a) => JSON.stringify(eski[a]) !== JSON.stringify(yeni[a]));
+export const kilitliDegisti = (eski: TurnuvaAyari, yeni: TurnuvaAyari) => KILITLI.some((a) => JSON.stringify(eski[a]) !== JSON.stringify(yeni[a]))
+  // Oyuncular bilmeden yayın açılamaz; kapatılması her zaman mümkündür.
+  || Boolean(yeni.webde && !eski.webde);
 
 export function oyuncuHatasi(k: Kisi): string | null {
   if (!adGecerli(k.ad)) return 'Oyuncunun adı ve soyadı birlikte belirtilmelidir.';
@@ -232,7 +236,7 @@ export function kuralMetni(t: TurnuvaAyari): { baslik: string; maddeler: string[
     },
     {
       baslik: 'Skor ve çekilme',
-      maddeler: ['Maç sonucunu, maç bitiminde tesis yetkilisi kaydeder.', 'Turnuva başladıktan sonra çekilen oyuncunun kalan maçları hükmen mağlubiyet sayılır.'],
+      maddeler: ['Maç sonucunu, maç bitiminde tesis yetkilisi kaydeder.', ...(t.webde ? ['Maç programı ve sonuçlar, oyuncuların soyadları kısaltılarak Federico Sports uygulamasında ve web sitesinde yayınlanır.'] : []), 'Turnuva başladıktan sonra çekilen oyuncunun kalan maçları hükmen mağlubiyet sayılır.'],
     },
     ...(t.ekKural.trim() ? [{ baslik: 'Tesisin ek kuralları', maddeler: t.ekKural.split('\n').map((x) => buyuk(x.trim())).filter(Boolean) }] : []),
   ];

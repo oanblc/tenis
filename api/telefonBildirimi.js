@@ -57,7 +57,7 @@ export function telefonBildirimi({ cihazlar, oturumlar, degerler, bildirimler, t
     /** Kişiye telefon bildirimi ulaşabiliyor mu. */
     ulasir: async (telefon) => (await ayar(telefon)).izin === 'verildi' && (await acikCihazlar(telefon)).length > 0,
     async gonder(hedef, b) {
-      if (hedef[0] === 'o') return ilet(hedef.slice(2), hedef, b);
+      if (hedef[0] === 'o' || hedef[0] === 'a') return ilet(hedef.slice(2), hedef, b);
       if (hedef[0] !== 't') return;
       const tesis = await tesisler.findOne({ _id: hedef.slice(2) });
       if (!tesis) return;

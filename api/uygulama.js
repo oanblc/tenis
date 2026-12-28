@@ -32,10 +32,10 @@ function tasiyici(istek) {
 
 /**
  * Giriş, hesap, tesis ve rezervasyon uçları kişinin oturumuyla çalışır.
- * Maçlar henüz sunucuda bulunmadığı için bir çekimin kime ait olduğu denetlenemez; medya uçları bu yüzden
- * şimdilik sunucu anahtarı ister. Bu anahtar mobil uygulamaya konmaz.
+ * Uygulama, maç anılarını kişinin oturumuyla /islem üzerinden yükler; medya uçları yalnızca bakım içindir ve sunucu
+ * anahtarı ister. Bu anahtar mobil uygulamaya konmaz. /canli uçları herkese açıktır ve yalnızca okunur.
  */
-export function uygulama({ kimlik, tesisler, yonetim, medya, durum, anahtar, yaz = console.error }) {
+export function uygulama({ kimlik, tesisler, canli, yonetim, medya, durum, anahtar, yaz = console.error }) {
   const beklenen = ozet(`Bearer ${anahtar}`);
 
   const hesap = {
@@ -61,6 +61,13 @@ export function uygulama({ kimlik, tesisler, yonetim, medya, durum, anahtar, yaz
     }
   }
 
+  /** Web sitesi başka bir adresten okuyabilsin diye her siteye açıktır; oturum ve kişisel bilgi içermez. */
+  const ACIK = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3' };
+  async function canliUcu([ek, id, fazla]) {
+    const veri = ek === undefined ? await canli.liste() : ek === 'turnuva' && id && fazla === undefined ? await canli.turnuva(id) : null;
+    return veri ? [200, veri, ACIK] : [404, { hata: 'yok' }, ACIK];
+  }
+
   async function yanitla(istek) {
     const { pathname, searchParams } = new URL(istek.url, 'http://x');
     if (istek.method === 'GET' && pathname === '/durum') {
@@ -69,6 +76,7 @@ export function uygulama({ kimlik, tesisler, yonetim, medya, durum, anahtar, yaz
     }
     const [kok, ...kalan] = pathname.slice(1).split('/');
     if (kok === 'yonetim' && yonetim) return yonetim(istek, kalan, govde);
+    if (kok === 'canli' && canli && istek.method === 'GET') return canliUcu(kalan);
     if (kok === 'medya') return medyaUcu(istek, kalan, searchParams);
     const uc = `${istek.method} ${pathname}`;
     if (uc === 'POST /islem') {

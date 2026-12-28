@@ -80,6 +80,7 @@ export default function Tesisler() {
             <Grup>
               <SatirDugme simge="top" zemin={renk.lime} ad="Rakip bul" not={bekleyen > 0 ? `Yanıtınızı bekleyen ${bekleyen} maç teklifi` : 'Seviyenize uygun oyuncular'} bas={() => router.push(bekleyen > 0 ? { pathname: '/rakip-bul', params: { bolum: 'teklifler' } } : '/rakip-bul')} />
               <SatirDugme simge="kupa" zemin={renk.turnuva} ad="Turnuvalar" not="Açık kayıtlar ve maç programları" bas={() => router.push('/turnuvalar')} />
+              <SatirDugme simge="yayin" ad="Canlı skorlar" not="Turnuva maçları ve yayınlanan skorlar" bas={() => router.push('/skorlar')} />
             </Grup>
           )}
         </View>

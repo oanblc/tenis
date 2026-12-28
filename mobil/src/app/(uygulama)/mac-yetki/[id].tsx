@@ -14,6 +14,7 @@ import { Adim, Durum, Hata, Ikincil } from '@/tasarim/parcalar';
 import { KATILMA_YOLU } from '@/mac/kodBaglantisi';
 import { QrKod } from '@/tasarim/QrKod';
 import { macServisi, useSimdi, useVeri } from '@/tesis/veri';
+import { YayinTercihi } from '@/yayin/YayinTercihi';
 
 const BEN = -1;
 
@@ -56,6 +57,7 @@ export default function MacYetkisi() {
             </View>
             <Ikincil ad="Kodu paylaş" bas={() => void Share.share({ message: `${kullanici?.ad} sizi tenis maçının canlı skoruna davet etmektedir. Uygulamada Rezervasyon sekmesindeki Maçlar bölümüne girerek ${y.kod} koduyla katılabilirsiniz.` }).catch(() => {})} />
           </Bolum>
+          {veri?.yayin && <View style={{ marginBottom: 24 }}><YayinTercihi m={veri} telefon={telefon} tazele={tazele} /></View>}
           {y.katilanlar.length === 0 && <Vurgu simge="kisiler" zemin={renk.kart} baslik="Henüz katılan bulunmuyor" metin={`Kişiler maç koduyla katıldığında ${veri?.sirali ? '' : 'rakibinizi belirtebilir ve '}skor girme yetkisi verebilirsiniz.`} />}
           {!veri?.sirali && y.katilanlar.length > 0 && <Bolum ad="Rakibiniz kim?" not="Maç sonucunu yalnızca burada belirttiğiniz kişi onaylayabilir.">
               <SecimListesi

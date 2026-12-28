@@ -2,12 +2,15 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 
 import { useOturum } from '@/giris/oturum';
-import { useIslem } from '@/rezervasyon/islem';
+import { islemHatasi, useIslem } from '@/rezervasyon/islem';
 import type { Kisi } from '@/rezervasyon/kurallar';
 import { sormadanCik, useDegisti } from '@/tasarim/ayrilma';
-import { Bolum, Cipler, SecimListesi } from '@/tasarim/form';
+import { AcKapa, Bolum, Cipler, SecimListesi } from '@/tasarim/form';
 import { geriGit } from '@/tasarim/geri';
 import { Adim, AnaDugme, Hata, MetinAlani } from '@/tasarim/parcalar';
+import { bildir } from '@/tasarim/Popup';
+import { macServisi } from '@/tesis/veri';
+import { YAYIN_ACIKLAMASI } from '@/yayin/YayinTercihi';
 
 import { OyuncuSec } from './Karsilasma';
 import { FORMATLAR, type MacAyari } from './kurallar';
@@ -29,6 +32,7 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
   const { kullanici } = useOturum();
   const [a, setA] = useState<Omit<MacAyari, 'rakip'> & { rakip: string | null; yer: string }>({ rakip: null, format: 'dokuz', ilkServis: 0, yer: '' });
   useDegisti(a);
+  const [yayin, setYayin] = useState(false);
   const degis = (yeni: Partial<typeof a>) => setA((x) => ({ ...x, ...yeni }));
   const { bekliyor, hata, calistir } = useIslem();
   /** Yazılan ad önceliklidir. */
@@ -37,6 +41,8 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
   const basla = () =>
     calistir(async () => {
       const mac = await baslat({ telefon: kullanici.telefon, ad: kullanici.ad }, { ...a, rakip });
+      // Yayın açılamazsa maç yine başlar; tercih maç ekranından değiştirilebilir.
+      if (yayin) await macServisi.yayinla(kullanici.telefon, mac, true).catch((e) => bildir(islemHatasi(e)));
       sormadanCik(() => router.replace({ pathname: '/mac/[id]', params: { id: mac } }));
     });
   return (
@@ -62,6 +68,7 @@ export function MacFormu({ adlar, hazirRakip = false, yerSor = false, ust, basla
       <Bolum ad="İlk servis">
         <OyuncuSec adlar={[kullanici.ad, rakip.trim() || 'Rakip']} secili={a.ilkServis} sec={(ilkServis) => degis({ ilkServis })} />
       </Bolum>
+      <AcKapa ad="Skoru yayınla" not={YAYIN_ACIKLAMASI} acik={yayin} degis={setYayin} />
     </Adim>
   );
 }

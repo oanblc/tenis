@@ -1,13 +1,17 @@
 import { randomInt } from 'node:crypto';
 
+import { anilar } from './ani.js';
+import { canliYayin } from './canli.js';
+import { dersler } from './ders.js';
 import { biri, evetHayir, gun, kimlikNo, kismi, liste, metin, nesne, ondalik, sayi, varsa } from './girdi.js';
 import { Hata } from './hata.js';
 import { kayitDeposu, yeniNo } from './kayitlar.js';
 import { kilit } from './kilit.js';
 import {
-  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, adGecerli, adSade, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, rezervasyonCekirdegi, telefonGecerli, trSimdi,
+  NEDEN_SINIRI, ORTAK, RezervasyonHatasi, adGecerli, adSade, antrenorHatasi, ayarHatasi, ayniIl, bilgiHatasi, degisiklikMetni, doluluk, enYakinBos, gunListesi, ilBul, rezervasyonCekirdegi, telefonGecerli, trSimdi,
 } from './ortak.js';
 import { sosyalIslemler } from './sosyal.js';
+import { turnuvalar } from './turnuva.js';
 
 const kort = nesne({ id: kimlikNo, ad: metin(40), zemin: biri('toprak', 'sert', 'cim'), kapali: evetHayir, gunduzFiyat: sayi(0, 9_999_999), aksamFiyat: sayi(0, 9_999_999) });
 const saat = sayi(0, 24);
@@ -16,12 +20,12 @@ const BILGI = {
   nokta: varsa(nesne({ enlem: ondalik(-90, 90), boylam: ondalik(-180, 180) })),
 };
 const DUZEN = { acilis: saat, kapanis: saat, aksam: saat, onay: biri('otomatik', 'karisik', 'onayli'), kortlar: liste(kort, 40) };
-// Ders paketleri ve antrenörler sunucuya taşınana kadar kabul edilmez.
-const AYAR = { ...DUZEN, yanitDakika: sayi(5, 1440), yetismeyen: biri('bekle', 'onayla'), acikSinir: sayi(1, 20), enAzSure: sayi(1, 3), gunlukSinir: sayi(1, 24), iptalSaat: sayi(0, 168), dersIptalSaat: sayi(6, 168), paketGun: sayi(1, 730) };
+const AYAR = { ...DUZEN, yanitDakika: sayi(5, 1440), yetismeyen: biri('bekle', 'onayla'), acikSinir: sayi(1, 20), enAzSure: sayi(1, 3), gunlukSinir: sayi(1, 24), iptalSaat: sayi(0, 168), dersIptalSaat: sayi(6, 168), paketGun: sayi(1, 730), paketler: liste(nesne({ ders: sayi(1, 100), fiyat: sayi(0, 9_999_999) }), 20) };
+const ANTRENORLER = varsa(liste(nesne({ ad: metin(60), telefon: metin(10) }), 50));
 const SECIM = { tesisId: kimlikNo, kortId: kimlikNo, gun, saat: sayi(0, 23), sure: varsa(sayi(1, 3)), tutar: varsa(sayi(0, 10_000_000)) };
 const KAPATMA = nesne({ tesisId: kimlikNo, gun, bas: saat, bit: saat, kortIdler: liste(kimlikNo, 40), neden: biri('yagmur', 'bakim', 'diger') });
 const PLAN = liste((x) => nesne({
-  id: kimlikNo, ad: metin(80), saat, bit: saat, kortAd: metin(40), ders: evetHayir, kisalir: evetHayir,
+  id: kimlikNo, ad: metin(130), saat, bit: saat, kortAd: metin(40), ders: evetHayir, kisalir: evetHayir, turnuva: varsa(evetHayir),
   yeniKort: (v) => (v === null ? null : nesne({ id: kimlikNo, ad: metin(40) })(v)),
 })(x), 1000);
 
@@ -35,32 +39,41 @@ export async function tesisDizinleri({ tesisler, rezervasyonlar, kapatmalar }) {
   // Bir numara en fazla bir tesisin yetkilisi olabilir.
   await tesisler.createIndex({ 'yetkili.telefon': 1 }, { unique: true });
   await rezervasyonlar.createIndex({ tesisId: 1, gun: 1 });
+  await tesisler.createIndex({ 'antrenorler.telefon': 1 });
   await rezervasyonlar.createIndex({ telefon: 1 });
+  await rezervasyonlar.createIndex({ gun: 1 });
+  await rezervasyonlar.createIndex({ 'ders.paketId': 1 });
   await kapatmalar.createIndex({ tesisId: 1, gun: 1 });
 }
 
-/** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. gonderim: telefon bildirimleri. sosyalKayitlari: maç, teklif, profil ve bildirim koleksiyonları. */
-export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, simdi = Date.now, ...sosyalKayitlari }) {
+/** yoneticiler: tesisleri inceleyen kişilerin numaraları. numaralar: SMS gönderilebilen numaralar. gonderim: telefon bildirimleri. medya: maç anılarının dosyaları. sosyalKayitlari: diğer koleksiyonlar. */
+export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler, yoneticiler = [], numaralar = [], gonder, gonderim, medya, simdi = Date.now, ...sosyalKayitlari }) {
   const bugun = () => trSimdi(simdi()).gun;
   const yayinda = (d) => d.dogrulama.durum === 'onayli';
-  /** Yetkilinin numarası ve kayıt bilgileri oyuncuya gönderilmez. */
-  const gorunum = ({ _id, yetkili: _y, dogrulama, kayit: _k, ...t }) => ({ id: _id, ...t, antrenorler: [], paketler: [], ...(dogrulama.durum === 'onayli' ? {} : { yayinda: false }) });
+  /** Yetkilinin ve antrenörlerin numaraları ile kayıt bilgileri oyuncuya gönderilmez. */
+  const gorunum = ({ _id, yetkili: _y, dogrulama, kayit: _k, antrenorler = [], paketler = [], ...t }) => ({ id: _id, ...t, antrenorler: antrenorler.map(({ id, ad }) => ({ id, ad })), paketler, ...(dogrulama.durum === 'onayli' ? {} : { yayinda: false }) });
   const tesis = async (id) => { const d = await tesisler.findOne({ _id: id }); return d && gorunum(d); };
 
   const sirayla = kilit(kilitler);
   const depo = kayitDeposu({ ...sosyalKayitlari, rezervasyonlar, simdi, eklendi: (hedef, b) => void gonderim?.gonder(hedef, b).catch((e) => console.error(`Telefon bildirimi gönderilemedi: ${e.message}`)) });
   const rezler = depo.koleksiyon('rez2');
   const gunKapatmalari = async (tesisId, g) => (await kapatmalar.find({ tesisId, gun: g }).toArray()).map(yukle).filter((k) => !k.acildi);
+  const doluSaatler = (id, g) => cekirdek.doluSaatler(id, g);
+  /** Telefon bildirimi alan oyuncuya aynı bilgi SMS ile yinelenmez. */
+  const smsGonder = async (telefon, mesaj) => {
+    if (gonder && numaralar.includes(telefon) && !(await gonderim?.ulasir(telefon))) void gonder(telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
+  };
+  const rezYaz = async (yeni, eski) => {
+    await rezler.yaz(yeni);
+    const mesaj = degisiklikMetni(eski, yeni);
+    if (mesaj) await smsGonder(yeni.telefon, mesaj);
+  };
+  const turnuva = turnuvalar({ depo, simdi, sirayla, tesis, doluSaatler, yetkilisi: (...a) => yetkilisi(...a) });
   const cekirdek = rezervasyonCekirdegi({
-    simdi, sirayla, tesis,
-    doluSaatler: (id, g) => cekirdek.doluSaatler(id, g),
+    simdi, sirayla, tesis, turnuva: turnuva.kort,
+    doluSaatler,
     oku: rezler.oku,
-    async yaz(yeni, eski) {
-      await rezler.yaz(yeni);
-      const mesaj = gonder && numaralar.includes(yeni.telefon) ? degisiklikMetni(eski, yeni) : null;
-      // Telefon bildirimi alan oyuncuya aynı bilgi SMS ile yinelenmez.
-      if (mesaj && !(await gonderim?.ulasir(yeni.telefon))) void gonder(yeni.telefon, mesaj).catch((e) => console.error(`SMS gönderilemedi: ${e.message}`));
-    },
+    yaz: rezYaz,
     ekle: rezler.ekle,
     /** Tesisin yaklaşan rezervasyonlarında aynı giriş kodu iki kez kullanılmaz. */
     async kodUret(tesisId) {
@@ -102,22 +115,25 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   };
   const basvuru = (d) => ({ tesis: gorunum(d), yetkili: d.yetkili, dogrulama: d.dogrulama });
 
-  const sosyal = sosyalIslemler({ depo, cekirdek, tesis, doluSaatler: cekirdek.doluSaatler, sirayla, simdi, rezervasyonlar, maclar: sosyalKayitlari.maclar, teklifler: sosyalKayitlari.teklifler, gonderim, yoneticiOlmali, gunuDenetle, tesisAc: yetkilisi });
+  const ders = dersler({ depo, simdi, sirayla, tesis, tesisler, doluSaatler, ekle: cekirdek.ekle, rezYaz, smsGonder, yetkilisi, gunuDenetle });
+  const sosyal = sosyalIslemler({ depo, cekirdek, ders, turnuva, tesisler, dosyaSil: (id) => ani?.dosyaSil(id), turnuvaKayitlari: sosyalKayitlari.turnuvaKayitlari, turnuvaMaclari: sosyalKayitlari.turnuvaMaclari, paketler: sosyalKayitlari.paketler, tesis, doluSaatler: cekirdek.doluSaatler, sirayla, simdi, rezervasyonlar, maclar: sosyalKayitlari.maclar, teklifler: sosyalKayitlari.teklifler, gonderim, yoneticiOlmali, gunuDenetle, tesisAc: yetkilisi });
+  const ani = medya && anilar({ depo, simdi, sirayla, medya, mac: sosyal.mac });
 
   /** Uygulamanın çağırabildiği işlemler; kişi her zaman açık oturumdan alınır, istekten okunmaz. */
   const islemler = {
-    ...sosyal.islemler,
+    ...sosyal.islemler, ...ders.islemler, ...turnuva.islemler, ...ani?.islemler,
     async 'tesis.tesisler'(_, enErken = 0, il = null) {
       sayi(0, 168)(enErken);
       if (il !== null) metin(40)(il);
       const liste_ = (await tesisler.find({ 'dogrulama.durum': 'onayli' }).toArray()).filter((d) => !il || ayniIl(d.sehir, il));
       const sorgu = { tesisId: { $in: liste_.map((d) => d._id) }, gun: { $gte: bugun() } };
-      const [rezler, kapali] = await Promise.all([rezervasyonlar.find(sorgu).toArray(), kapatmalar.find(sorgu).toArray()]);
+      const [rezler, kapali, macli] = await Promise.all([rezervasyonlar.find(sorgu).toArray(), kapatmalar.find(sorgu).toArray(), sosyalKayitlari.turnuvalar.find({ tesisId: sorgu.tesisId, program: { $in: ['taslak', 'yayinda'] } }).toArray()]);
+      const turnuvali = new Set(macli.map((x) => x.tesisId));
       const ms = simdi();
       return Promise.all(liste_.map(async (d) => {
         const t = gorunum(d);
         const bu = (g) => (x) => x.tesisId === t.id && x.gun === g;
-        return { tesis: t, enYakin: await enYakinBos(t, (g) => doluluk(rezler.filter(bu(g)), kapali.filter((k) => bu(g)(k) && !k.acildi), ms), ms, enErken) };
+        return { tesis: t, enYakin: await enYakinBos(t, async (g) => doluluk(rezler.filter(bu(g)), kapali.filter((k) => bu(g)(k) && !k.acildi), ms, turnuvali.has(t.id) ? await turnuva.kort.doluSaatler(t.id, g) : {}), ms, enErken) };
       }));
     },
     async 'tesis.iller'() {
@@ -166,14 +182,16 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
     async 'panel.tesisEkle'(kisi, v) {
       const bilgi = nesne(BILGI)(v);
       const kurallar = { ...nesne(DUZEN)(v), ...ORTAK };
-      uyar(bilgiHatasi(bilgi) ?? ayarHatasi({ ...kurallar, antrenorler: [], paketler: [] }));
+      const hocalar = nesne({ antrenorler: ANTRENORLER })(v).antrenorler ?? [];
+      uyar(bilgiHatasi(bilgi) ?? ayarHatasi({ ...kurallar, antrenorler: [], paketler: [] }) ?? antrenorHatasi(hocalar));
       const _id = yeniNo();
       try {
-        await tesisler.insertOne({ _id, ...bilgiSade(bilgi), ...kurallar, yetkili: { telefon: kisi.telefon, ad: kisi.ad }, dogrulama: { durum: 'bekliyor' }, kayit: new Date(simdi()) });
+        await tesisler.insertOne({ _id, ...bilgiSade(bilgi), ...kurallar, antrenorler: hocalar.map((a, i) => ({ id: `a${i + 1}`, ad: adSade(a.ad), telefon: a.telefon })), paketler: [], yetkili: { telefon: kisi.telefon, ad: kisi.ad }, dogrulama: { durum: 'bekliyor' }, kayit: new Date(simdi()) });
       } catch (e) {
         if (cakisma(e)) uyar('Telefon numaranız başka bir tesisin yetkilisi olarak tanımlıdır.');
         throw e;
       }
+      if (hocalar.length > 0) depo.not(`hocalar_${_id}`, [], hocalar);
       return _id;
     },
     'panel.dogrulama': async (kisi, id) => (await yetkilisi(kisi, id)).dogrulama,
@@ -199,15 +217,16 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
   };
 
   return {
+    canli: canliYayin({ depo, tesis, turnuvaMaclari: turnuva.maclari, simdi }),
     hatirlat: sosyal.hatirlat,
     bekle: sosyal.bekle,
     async islem(kisi, ad, args) {
-      if (typeof ad !== 'string' || !Object.hasOwn(islemler, ad) || !Array.isArray(args) || args.length > 5) throw new Hata(400, 'gecersiz');
+      if (typeof ad !== 'string' || !Object.hasOwn(islemler, ad) || !Array.isArray(args) || args.length > 6) throw new Hata(400, 'gecersiz');
       return sosyal.izle(async () => (await islemler[ad](kisi, ...args.map((a) => a ?? undefined))) ?? null);
     },
     async roller(telefon) {
       const d = await tesisler.findOne({ 'yetkili.telefon': telefon });
-      return d ? { tesisId: d._id } : {};
+      return { ...(d ? { tesisId: d._id } : {}), ...((await ders.hocaliklar(telefon)).length > 0 ? { antrenor: true } : {}) };
     },
     /** Süren rezervasyonlarda ve tesis kaydında adı günceller. */
     async adDegisti(telefon, ad) {
@@ -221,6 +240,7 @@ export function tesisIslemleri({ tesisler, rezervasyonlar, kapatmalar, kilitler,
       if (await tesisler.findOne({ 'yetkili.telefon': telefon })) throw engel('Tesis yetkilisi olarak tanımlısınız. Hesabınızın silinebilmesi için tesis yetkisinin platform yönetimi tarafından kaldırılması gerekmektedir.');
       await sosyal.hesap.sil(telefon);
       await sosyalKayitlari.cihazlar.deleteMany({ telefon });
+      await sosyalKayitlari.degerler.deleteOne({ _id: `izin_${telefon}` });
       await sosyalKayitlari.degerler.deleteMany({ tur: 'bilplan', no: { $regex: new RegExp(`_${telefon}$`) } });
     },
   };

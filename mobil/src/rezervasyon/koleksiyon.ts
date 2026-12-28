@@ -17,6 +17,18 @@ export type Ipucu = {
   /** Süren takipler. */
   suren?: true;
   tekil?: string;
+  id?: string[];
+  gun?: string;
+  /** Paketin dersleri. */
+  paketId?: string | string[];
+  /** Bu antrenörlük kayıtlarının dersleri. */
+  hoca?: { tesisId: string; antrenorId: string }[];
+  /** Yalnızca dersler. */
+  ders?: true;
+  turnuvaId?: string | string[];
+  macId?: string | string[];
+  /** Herkese açık gösterilebilecek kayıtlar. */
+  yayinda?: true;
 };
 
 export type Koleksiyon<T extends { id: string }> = {

@@ -107,7 +107,7 @@ export function grupTablosu(maclar: TurnuvaMaci[], cekilen: string[] = []): Grup
   };
   const ara = new Map(liste.map((x) => [x.id, aradaki(x)]));
   return liste.sort((a, b) =>
-    Number(cekilen.includes(a.id)) - Number(cekilen.includes(b.id)) || b.galibiyet - a.galibiyet || ara.get(b.id)! - ara.get(a.id)! || b.oyunFarki - a.oyunFarki || b.oyun - a.oyun || Number(a.id) - Number(b.id));
+    Number(cekilen.includes(a.id)) - Number(cekilen.includes(b.id)) || b.galibiyet - a.galibiyet || ara.get(b.id)! - ara.get(a.id)! || b.oyunFarki - a.oyunFarki || b.oyun - a.oyun || a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
 }
 
 /** 8 için [1,8,4,5,2,7,3,6]: güçlü sıralar birbirinden uzak durur. */

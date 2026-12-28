@@ -95,6 +95,7 @@ function Ayrinti({ x: { turnuva: t, yer, katilanlar, kendi, maclar, adlar }, tel
         <Bolum ad={siradaki.length > 0 ? 'Sıradaki maçlarınız' : 'Maçlar'}>
           {siradaki.map(macKarti)}
           <SatirDugme simge="takvim" ad="Maç programı" not="Bütün maçlar, grup sıralamaları ve eleme tablosu" bas={() => router.push({ pathname: '/turnuva-program/[id]', params: { id: t.id } })} />
+          {t.webde && <SatirDugme simge="yayin" ad="Canlı skorlar" not="Herkese açık sonuç sayfası" bas={() => router.push({ pathname: '/skorlar/[id]', params: { id: t.id } })} />}
           {benim.some((m) => m.sonuc && !m.sonuc.hukmen) && <SatirDugme simge="kisiler" ad="Maçlarımı profilimde paylaş" not="Sonuçlanan maçlarınızdan seçim yapabilirsiniz" bas={() => router.push('/mac-paylas')} />}
         </Bolum>
       )}

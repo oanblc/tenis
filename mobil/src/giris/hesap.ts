@@ -59,13 +59,15 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
     for (const r of await rezler.hepsi({ kisi: telefon })) {
       if (!hepsi && !acik(r, ms)) continue;
       if (r.telefon === telefon) await rezler.yaz({ ...r, ...yeni });
+      // Antrenörün öğrenci hakkındaki notu da kaldırılır.
+      if (hepsi && r.ders && r.telefon === telefon) await depo.yaz(`dersnotu_${r.id}`, 'null');
       const d = await json<Davet>(`davet_${r.id}`);
       if (d?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`davet_${r.id}`, { ...d, oyuncular: d.oyuncular.map(degis) });
       const s = await json<{ oyuncular: Kisi[] }>(`sirali_${r.id}`);
       if (s?.oyuncular.some((o) => o.telefon === telefon)) await yaz(`sirali_${r.id}`, { ...s, oyuncular: s.oyuncular.map(degis) });
     }
-    for (const p of await paketler.hepsi()) if (p.telefon === telefon && (hepsi || p.kayit === 'aktif' || p.kayit === 'talep')) await paketler.yaz({ ...p, ...yeni, ...(hepsi && p.kayit === 'aktif' ? { kayit: 'iptal' } : {}) });
-    for (const b of await basvurular.hepsi()) if (b.telefon === telefon && (hepsi || etkin(b))) await basvurular.yaz({ ...b, ...yeni });
+    for (const p of await paketler.hepsi({ kisi: telefon })) if (p.telefon === telefon && (hepsi || p.kayit === 'aktif' || p.kayit === 'talep')) await paketler.yaz({ ...p, ...yeni, ...(hepsi && p.kayit === 'aktif' ? { kayit: 'iptal' } : {}) });
+    for (const b of await basvurular.hepsi({ kisi: telefon })) if (b.telefon === telefon && (hepsi || etkin(b))) await basvurular.yaz({ ...b, ...yeni });
     for (const t of await teklifler.hepsi({ kisi: telefon })) if ((t.gonderen.telefon === telefon || t.alan.telefon === telefon) && (hepsi || teklifDurumu(t, ms) === 'bekliyor')) await teklifler.yaz({ ...t, gonderen: degis(t.gonderen), alan: degis(t.alan), ...(hepsi ? { mesaj: '' } : {}) });
     for (const s of await sikayetler.hepsi({ kisi: telefon })) if ((s.sikayetci.telefon === telefon || s.edilen.telefon === telefon) && (hepsi || !s.karar)) await sikayetler.yaz({ ...s, sikayetci: degis(s.sikayetci), edilen: degis(s.edilen), ...(hepsi && s.edilen.telefon === telefon ? { tanitim: '' } : {}) });
     for (const p of await profiller.hepsi({ kisi: telefon })) {
@@ -81,10 +83,10 @@ export function ornekHesap({ depo, simdi, sirayla, roller, oyuncu, ders, davet, 
       const katilan = (await json<Kisi[]>(`mackatilan_${m.id}`)) ?? [];
       if (katilan.some((k) => k.telefon === telefon)) await yaz(`mackatilan_${m.id}`, katilan.map(degis));
       const rakip = m.rakipTelefon === telefon || m.taraflar?.[1].telefon === telefon ? yeni.ad : m.rakip;
-      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip, ...(m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}), rakipTelefon: no(m.rakipTelefon) ?? undefined, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? undefined });
+      await maclar.yaz({ ...m, sahip: degis(m.sahip), rakip, ...(m.taraflar ? { taraflar: [degis(m.taraflar[0]), degis(m.taraflar[1])] } : {}), rakipTelefon: no(m.rakipTelefon) ?? undefined, yetkili: no(m.yetkili) ?? null, baslatan: no(m.baslatan) ?? undefined, ...(m.yayin ? { yayin: m.yayin.filter((t) => t !== telefon) } : {}) });
     }
     const anilar = koleksiyon<Ani>(depo, 'ani');
-    for (const a of await anilar.hepsi()) {
+    for (const a of await anilar.hepsi({ kisi: telefon })) {
       if (a.ceken.telefon !== telefon) continue;
       await anilar.sil(a.id);
       dosyaSil(a.dosya);
