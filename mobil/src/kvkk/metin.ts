@@ -15,6 +15,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
     maddeler: [
       'Adınız, soyadınız ve cep telefonu numaranız; hesabınızın açılması, kimliğinizin SMS koduyla doğrulanması ve oturumunuzun sürdürülmesi amacıyla, sözleşmenin kurulması ve ifası için gerekli olması nedeniyle işlenir (Kanun m. 5/2-c).',
       'Rezervasyon yaptığınız tesis, kort, tarih, saat, ücret, giriş kodu, onay ve iptal bilgileri; rezervasyonunuzun oluşturulması ve yürütülmesi amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
+      'Ders paketleriniz, dersleriniz ve antrenörünüzün ders notları ile turnuva kayıtlarınız, maç programınız ve sonuçlarınız; derslerin ve turnuvaların yürütülmesi amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
       'Tesis yetkilisiyseniz tesisinizin adı, adresi ve konumu ile yetkili adı ve iletişim numarası; başvurunuzun incelenmesi ve tesisinizin yayımlanması amacıyla, aynı hukuki sebeple işlenir (m. 5/2-c).',
       'Doğrulama kodu isteme ve hatalı deneme sayıları; hesabınızın yetkisiz girişlere karşı korunması amacıyla, meşru menfaat hukuki sebebiyle işlenir (m. 5/2-f).',
     ],
@@ -23,6 +24,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
     baslik: 'Verilerin toplanma yöntemi',
     maddeler: [
       'Verileriniz, uygulamadaki formları doldurmanız ve uygulamayı kullanmanız sırasında elektronik ortamda, tamamen otomatik yolla elde edilir.',
+      'Ders paketi, ders ve turnuva kayıtlarınız, siz veya ilgili tesis tarafından uygulamaya girilir.',
       'Telefonla veya tesiste yaptığınız rezervasyonlarda adınız ve varsa telefon numaranız, tesis yetkilisi tarafından uygulamaya girilir.',
     ],
   },
@@ -30,7 +32,14 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
     baslik: 'Konum, fotoğraf ve videolar',
     maddeler: [
       'Konum izni verirseniz bulunduğunuz il, telefonunuzun işletim sistemi sağlayıcısının (Apple veya Google) adres hizmetiyle belirlenir. Konumunuzun koordinatları Federico Sports sunucularına gönderilmez ve saklanmaz.',
-      'Maç sırasında çektiğiniz fotoğraf ve videolar yalnızca telefonunuzda tutulur.',
+      'Maç sırasında çektiğiniz fotoğraf ve videolar sunucuya yüklenir. Çekimleri yalnızca çeken kişi ile maçın oyuncuları görebilir ve kaldırabilir. Bağlantı kurulamadığında çekim, yükleme tamamlanana kadar telefonunuzda tutulur.',
+    ],
+  },
+  {
+    baslik: 'Yayımlanan maç skorları',
+    maddeler: [
+      'Maçınızın skoru, yalnızca siz yayımlamayı seçerseniz web sitesinde ve uygulamada herkese açık olarak gösterilir. Adınızın yanında soyadınızın yalnızca ilk harfi yazılır. Tercihinizi dilediğiniz zaman kapatabilirsiniz.',
+      'Katıldığınız turnuvanın programı, sonuçları ve sıralamaları, düzenleyen tesisin tercihine bağlı olarak aynı ad biçimiyle herkese açık gösterilebilir. Bu yayının hukuki sebebi [hukukçu tarafından belirlenecektir].',
     ],
   },
   {
@@ -45,7 +54,7 @@ export const AYDINLATMA: { baslik: string; maddeler: string[] }[] = [
   {
     baslik: 'Saklama süreleri',
     maddeler: [
-      'Hesap ve rezervasyon bilgileriniz, hesabınız açık olduğu sürece saklanır. Hesabınızı sildiğinizde hesap kaydınız silinir; geçmiş rezervasyonlardan adınız ve telefon numaranız kaldırılır.',
+      'Hesap ve rezervasyon bilgileriniz, hesabınız açık olduğu sürece saklanır. Hesabınızı sildiğinizde hesap kaydınız silinir; geçmiş rezervasyonlardan adınız ve telefon numaranız, sunucudan ise çektiğiniz fotoğraf ve videolar kaldırılır.',
       'Doğrulama kodu kayıtları yaklaşık 25 saat, kullanılmayan oturumlar 90 gün sonunda silinir.',
       'Günlük yedekler 30 gün saklanır. Sildiğiniz veriler bu sürenin sonunda yedeklerden de kaldırılmış olur.',
     ],
