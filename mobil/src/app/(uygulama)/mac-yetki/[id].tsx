@@ -11,7 +11,7 @@ import { Bolum, SecimListesi } from '@/tasarim/form';
 import { renk, yazi } from '@/tasarim/tema';
 import { Vurgu } from '@/tasarim/Vurgu';
 import { Adim, Durum, Hata, Ikincil } from '@/tasarim/parcalar';
-import { KATILMA_YOLU } from '@/mac/kodBaglantisi';
+import { KATILMA_YOLU, qrAdresi } from '@/mac/kodBaglantisi';
 import { QrKod } from '@/tasarim/QrKod';
 import { macServisi, useSimdi, useVeri } from '@/tesis/veri';
 import { YayinTercihi } from '@/yayin/YayinTercihi';
@@ -49,7 +49,7 @@ export default function MacYetkisi() {
         <>
           <Bolum ad="Maç kodu" not="Katılmak için uygulamada Rezervasyon sekmesinin Maçlar bölümü açılır.">
             <View style={s.kart}>
-              <QrKod ad="Maça katılım QR kodu" metin={Linking.createURL(KATILMA_YOLU, { queryParams: { kod: y.kod } })} />
+              <QrKod ad="Maça katılım QR kodu" boy={156} metin={qrAdresi(Linking.createURL(KATILMA_YOLU, { queryParams: { kod: y.kod } }))} />
               <View style={{ flex: 1 }}>
                 <Text style={s.not} maxFontSizeMultiplier={1.3}>QR kodu okutunuz veya bu kodu giriniz</Text>
                 <Text selectable accessibilityLabel={`Maç kodu ${[...y.kod].join(' ')}`} style={s.kod} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{y.kod.slice(0, 3)} {y.kod.slice(3)}</Text>

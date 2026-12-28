@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 
 import { geriGit } from '@/tasarim/geri';
+import { useGiriseYonlendir } from '@/giris/OrnekHesap';
 import { useOturum } from '@/giris/oturum';
-import { baglantiKodu, qrdakiKod } from '@/mac/kodBaglantisi';
+import { baglantiKodu, bekleyenKod, qrdakiKod } from '@/mac/kodBaglantisi';
 import { QrOkuyucu } from '@/mac/QrOkuyucu';
 import { useIslem } from '@/rezervasyon/islem';
+import { RezervasyonHatasi } from '@/rezervasyon/kurallar';
 import { Adim, AnaDugme, Hata, Ikincil, MetinAlani } from '@/tasarim/parcalar';
 import { macServisi } from '@/tesis/veri';
 
@@ -16,6 +18,7 @@ export default function MacaKatil() {
   const { kullanici } = useOturum();
   const [kod, setKod] = useState(() => baglantiKodu(gelen));
   const [okutuyor, setOkutuyor] = useState(false);
+  const yonlendir = useGiriseYonlendir();
   const { bekliyor, hata, setHata, calistir } = useIslem();
   // Sayfa açıkken başka bir maçın bağlantısı gelebilir.
   useEffect(() => {
@@ -24,7 +27,12 @@ export default function MacaKatil() {
   if (!kullanici) return null;
   const katil = (k: string) =>
     calistir(async () => {
-      const id = await macServisi.katil({ telefon: kullanici.telefon, ad: kullanici.ad }, k);
+      const id = await macServisi.katil({ telefon: kullanici.telefon, ad: kullanici.ad }, k).catch((e) => {
+        if (kullanici.sunucu || !(e instanceof RezervasyonHatasi && e.tur === 'gecersiz')) throw e;
+        return null;
+      });
+      // Örnek hesap yalnızca bu telefondaki maçları bulur; kod, girişten sonra yeniden açılmak üzere saklanır.
+      if (id === null) return yonlendir('Bu hesapla yalnızca bu telefondaki örnek maçlara katılabilirsiniz. Başka bir telefonda başlatılan maça katılmak için kendi telefon numaranızla giriş yapmanız gerekmektedir. Girişten sonra maç kodu yazılmış olarak açılır.', () => bekleyenKod.yaz(k));
       router.replace({ pathname: '/mac/[id]', params: { id } });
     });
   const gec = (qr: boolean) => {
@@ -36,6 +44,7 @@ export default function MacaKatil() {
     const k = qrdakiKod(metin);
     if (!k) return setHata('Okuttuğunuz QR kod bir maça ait değildir.');
     setKod(k);
+    setOkutuyor(false);
     void katil(k);
   };
   return (

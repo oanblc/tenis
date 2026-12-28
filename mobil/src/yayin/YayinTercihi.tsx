@@ -1,24 +1,22 @@
 import { useState } from 'react';
 
+import { useGiriseYonlendir } from '@/giris/OrnekHesap';
 import { useOturum } from '@/giris/oturum';
 import type { MacGorunumu } from '@/mac/kurallar';
 import { islemHatasi } from '@/rezervasyon/islem';
-import { sormadanCik } from '@/tasarim/ayrilma';
 import { AcKapa } from '@/tasarim/form';
-import { bildir, sor } from '@/tasarim/Popup';
+import { bildir } from '@/tasarim/Popup';
 import { macServisi } from '@/tesis/veri';
 
 export const YAYIN_ACIKLAMASI = 'Web sitesinde ve uygulamada herkes görebilir. Soyadınızın yalnızca ilk harfi yazılır.';
 
 /** Örnek hesabın maçı telefonda kaldığı için yayınlanamaz; kişi girişe yönlendirilir. Yayın açılabiliyorsa true döner. */
 export function useYayinIzni() {
-  const { kullanici, cik } = useOturum();
+  const { kullanici } = useOturum();
+  const yonlendir = useGiriseYonlendir();
   return () => {
     if (kullanici?.sunucu) return true;
-    sor('Örnek hesap kullanıyorsunuz', 'Bu hesaptaki maçlar yalnızca telefonunuzda kalır ve web sitesinde yayınlanamaz. Skoru yayınlamak için kendi telefon numaranızla giriş yapmanız gerekmektedir.', [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Numaramla giriş yap', onPress: () => sormadanCik(() => void cik()) },
-    ], 'bilgi');
+    yonlendir('Bu hesaptaki maçlar yalnızca telefonunuzda kalır ve web sitesinde yayınlanamaz. Skoru yayınlamak için kendi telefon numaranızla giriş yapmanız gerekmektedir.');
     return false;
   };
 }

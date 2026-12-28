@@ -14,7 +14,8 @@ export default function UygulamaYollari() {
   }, [tesisNiyeti]);
   useEffect(() => {
     const kod = bekleyenKod.al();
-    if (kod) router.push({ pathname: '/mac-katil', params: { kod } });
+    // Bağlantıyı yönlendirici de açmışsa sayfa ikinci kez eklenmez.
+    if (kod) router.navigate({ pathname: '/mac-katil', params: { kod } });
   }, []);
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: renk.zemin } }} />

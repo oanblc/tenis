@@ -38,7 +38,8 @@ function Yollar() {
   const [yaziHazir, yaziHatasi] = useFonts({ Geist_300Light, Geist_400Regular, Geist_500Medium });
   const [sesHazir, setSesHazir] = useState(false);
   useEffect(() => void sesHazirlaniyor.then(() => setSesHazir(true)), []);
-  const hazir = !yukleniyor && sesHazir && (yaziHazir || yaziHatasi !== null);
+  const [baglanti, setBaglanti] = useState<{ url: string | null } | null>(null);
+  const hazir = !yukleniyor && baglanti !== null && sesHazir && (yaziHazir || yaziHatasi !== null);
 
   useEffect(() => {
     if (hazir) SplashScreen.hideAsync();
@@ -65,14 +66,19 @@ function Yollar() {
   }, [hazir, kullanici, gorunum, dokunulan]);
 
   // Maç bağlantısı giriş yapılmadan veya başka bir görünümdeyken de açılabilir.
-  const [baglanti, setBaglanti] = useState(() => ({ url: Linking.getLinkingURL() }));
   const islenen = useRef<object | null>(null);
   useEffect(() => {
     const abonelik = Linking.addEventListener('url', ({ url }) => setBaglanti({ url }));
+    // Uygulamayı açan bağlantı. Oyuncu sayfaları açılırken okunduğu için kod, sayfalar gösterilmeden yazılır.
+    void Linking.getInitialURL().catch(() => null).then((url) => {
+      const kod = qrdakiKod(url ?? '');
+      if (kod) bekleyenKod.yaz(kod);
+      setBaglanti((b) => b ?? { url: null });
+    });
     return () => abonelik.remove();
   }, []);
   useEffect(() => {
-    if (!hazir) return;
+    if (!hazir || !baglanti) return;
     if (islenen.current !== baglanti) {
       islenen.current = baglanti;
       const kod = qrdakiKod(baglanti.url ?? '');
